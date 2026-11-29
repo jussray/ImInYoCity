@@ -49,3 +49,15 @@ console.log('Traffic near/far geometry budget verified');
 
 // First 36 vertices are the chassis, next 30 are the five roof/glass faces.
 for(let i=36*10;i<66*10;i+=10){const [x,y,z,nx,ny,nz]=carNear.data.slice(i,i+6);assert.ok(x*nx+(y-.96)*ny+z*nz>0,'cabin faces point outward');}
+
+const shadowStart=source.indexOf('function sceneContactShadow('),shadowEnd=source.indexOf('function compile(',shadowStart);
+assert.ok(shadowStart>=0&&shadowEnd>shadowStart,'contact shadow data must exist');
+const shadow=new Function(source.slice(shadowStart,shadowEnd)+';return sceneContactShadow;')();
+assert.equal(shadow(3,0,4,0,true).join(','),'3,0,4,1');
+assert.equal(shadow(3,7,4,6,true)[3],1-1/3);
+assert.equal(shadow(3,9,4,6,true)[3],0);
+assert.equal(shadow(3,0,4,0,false)[3],0);
+assert.ok(source.includes('uniform vec4 uContactShadow;')&&source.includes('gl.uniform4fv(shader.contactShadow,sceneContactShadow('));
+assert.ok(source.includes('gl.uniform1f(shader.staticScene,1)')&&source.includes('gl.uniform1f(shader.staticScene,0)'));
+assert.ok(source.includes('lit*=1.0-contact*0.42;')&&source.includes('lit=mix(lit,wet,roadMask*.68);'));
+console.log('Contact shadow, material shader and static/dynamic binding verified');
