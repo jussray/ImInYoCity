@@ -299,8 +299,32 @@ function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premul
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);state.webgl=true;
 }
 function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);for(const [loc,count,offset] of [[shader.pos,3,0],[shader.normal,3,3],[shader.color,3,6],[shader.glow,1,9]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,count,gl.FLOAT,false,40,offset*4);}}
-function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){const swing=Math.sin(walk*8)*.32*gait;const co=Math.cos(angle),si=Math.sin(angle);function bx(dx,yy,dz,w,h,d,c,glow=0){const a=dx*scale,b=dz*scale;m[scale>=.8?'chamferedBox':'rotatedBox'](x+co*a-si*b,y+yy,z+si*a+co*b,w*scale,h*scale,d*scale,angle,c,glow);}
- bx(0,1.05*scale,0,.82,1.2,.5,shirt);bx(0,2.35*scale,0,.53,.5,.52,skin);bx(0,2.76*scale,-.03,.55,.2,.55,C.dark);bx(-.63,.96*scale+swing*.2,0,.25,.97,.32,shirt);bx(.63,.96*scale-swing*.2,0,.25,.97,.32,shirt);bx(-.23,0,swing*.28,.28,1,.34,C.dark);bx(.23,0,-swing*.28,.28,1,.34,C.dark);bx(-.23,-.04,swing*.3-.12,.36,.2,.5,C.white);bx(.23,-.04,-swing*.3-.12,.36,.2,.5,C.white);
+function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){
+ const swing=Math.sin(walk*8)*.40*clamp(gait,0,1),co=Math.cos(angle),si=Math.sin(angle);
+ function bx(dx,yy,dz,w,h,d,c,glow=0,pitch=0,pivot=0){
+  const a=dx*scale,b=dz*scale,start=m.data.length;
+  m[scale>=.8?'chamferedBox':'rotatedBox'](x+co*a-si*b,y+yy*scale,z+si*a+co*b,w*scale,h*scale,d*scale,angle,c,glow);
+  if(!pitch)return;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),py=y+pivot*scale;
+  // Articulate real vertices and normals about the shoulder or hip, in character-local space.
+  for(let i=start;i<m.data.length;i+=10){
+   const dy=m.data[i+1]-py,dz=-si*(m.data[i]-x)+co*(m.data[i+2]-z);
+   const q=dy*sp+dz*cp,ny=m.data[i+4],nz=-si*m.data[i+3]+co*m.data[i+5],nq=ny*sp+nz*cp;
+   m.data[i]-=si*(q-dz);m.data[i+1]=py+dy*cp-dz*sp;m.data[i+2]+=co*(q-dz);
+   m.data[i+3]-=si*(nq-nz);m.data[i+4]=ny*cp-nz*sp;m.data[i+5]+=co*(nq-nz);
+  }
+ }
+ bx(0,1.05,0,.82,1.2,.5,shirt);bx(0,2.35,0,.53,.5,.52,skin);bx(0,2.76,-.03,.55,.2,.55,C.dark);
+ for(const side of [-1,1]){
+  const leg=side*swing,arm=-leg*.8;
+  bx(side*.63,.96,0,.25,.97,.32,shirt,0,arm,1.93);
+  bx(side*.23,0,0,.28,1,.34,C.dark,0,leg,1);
+  bx(side*.23,-.04,-.12,.36,.2,.5,C.white,0,leg,1);
+ }
+}
+function movementGait(walk,gait,travel,dt,airborne){
+ const distance=airborne?0:Math.max(0,travel),target=clamp(distance/Math.max(.001,dt*6),0,1);
+ return {walk:walk+distance*.28,gait:lerp(gait,target,1-Math.exp(-dt*9))};
 }
 function trafficCar(m,x,z,color,detail){
  m.box(x,.14,z,3.4,.8,1.8,color);
@@ -343,7 +367,7 @@ function dynamicGeometry(){const m=new Mesh();const t=state.time;
  if(player.sky){skyTrail.unshift([player.x,player.y+1.25,player.z]);if(skyTrail.length>18)skyTrail.pop();}else skyTrail.length=0;
  for(let i=2;i<skyTrail.length;i++){const k=i/skyTrail.length,p=skyTrail[i],sz=.42*(1-k)+.06;m.box(p[0],p[1]-sz/2,p[2],sz,sz,sz,mixColor(C.violet,C.gold,k),1.7);}
  // Mission contacts and civilians wander alongside animated traffic.
- humanoid(m,-2,.08,8,C.hood,C.skin,.4,t*.25,.85);
+ humanoid(m,-2,.08,8,C.hood,C.skin,.4,t*.25,.85,0);
  {const a=.4,sc=.85,ca=Math.cos(a),sa=Math.sin(a),nv=(lat,yy,dep,w,h,d,c,g=0)=>m.rotatedBox(-2+ca*lat-sa*dep,.08+yy,8+sa*lat+ca*dep,w,h,d,a,c,g);
   nv(0,2.78*sc,0,.72*sc,.38*sc,.7*sc,C.dark);nv(0,3.08*sc,-.05,.5*sc,.26*sc,.5*sc,C.dark);                 // curls
   nv(0,2.98*sc,0,.62*sc,.07*sc,.12*sc,C.black);nv(-.3*sc,2.5*sc,0,.1*sc,.24*sc,.24*sc,C.cyan,1.2);nv(.3*sc,2.5*sc,0,.1*sc,.24*sc,.24*sc,C.cyan,1.2); // headphones
@@ -464,7 +488,7 @@ function pause(){if(!state.started)return;state.paused=!state.paused;$('pause').
 function start(withAudio){if(state.started)return;state.started=true;state.paused=false;initAudio(withAudio);$('titlecover').classList.add('hidden');$('hud').classList.remove('hidden');measureHud();reset();toast('WELCOME TO PHILLY • FIND NOVA AT LOVE PARK');}
 function inputAxis(){const kx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);const ky=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);return {x:clamp(kx+controls.x,-1,1),y:clamp(ky+controls.y,-1,1)};}
 function angleTo(a,b,t){const d=Math.atan2(Math.sin(b-a),Math.cos(b-a));return a+clamp(d,-t,t);}
-function update(dt){if(!state.started||state.paused)return;state.time+=dt;const axis=inputAxis(),rawSpeed=Math.hypot(axis.x,axis.y),speed=Math.min(1,rawSpeed),f=-axis.y;
+function update(dt){if(!state.started||state.paused)return;state.time+=dt;const prevX=player.x,prevZ=player.z;const axis=inputAxis(),rawSpeed=Math.hypot(axis.x,axis.y),speed=Math.min(1,rawSpeed),f=-axis.y;
  // Lock the movement reference at the START of a gesture. Otherwise following the
  // avatar changes the joystick's world axis every frame and strafing spirals.
  if(speed>.05){
@@ -475,12 +499,11 @@ function update(dt){if(!state.started||state.paused)return;state.time+=dt;const 
   // Permit sliding along façades rather than walking through solid buildings.
   if(!worldBlocksPlayer(nextX,player.z,player.y))player.x=nextX;
   if(!worldBlocksPlayer(player.x,nextZ,player.y))player.z=nextZ;
-  if(!player.sky)player.walk+=dt*move*speed*.28;
   player.heading=angleTo(player.heading,Math.atan2(x,-z),dt*8);
   // Let a manual orbit finish before the follow camera returns behind the avatar.
   if(lookPointer===null&&state.time>lookOverrideUntil)cameraYaw=angleTo(cameraYaw,player.heading,dt*2.4);
  }else controls.basisYaw=null;
- player.gait=lerp(player.gait,speed>.05&&!player.sky?1:0,Math.min(1,dt*9));
+ const motion=movementGait(player.walk,player.gait,Math.hypot(player.x-prevX,player.z-prevZ),dt,player.sky||player.y>groundAt(player.x,player.z,player.y)+.12);player.walk=motion.walk;player.gait=motion.gait;
  if(player.sky){player.energy=Math.max(0,player.energy-2.2*dt);player.y=clamp(player.y+((keys.has(' ')||keys.has('space')?1:0)-(keys.has('control')?1:0))*8*dt,Math.max(2.3,groundAt(player.x,player.z,player.y)),35);if(player.energy<=0){player.sky=false;player.vy=0;$('skyButton').textContent='FLY';toast('SKY MODE RECHARGING');}}
  else{player.energy=Math.min(100,player.energy+6.5*dt);player.vy-=18*dt;const floor=groundAt(player.x,player.z,player.y);player.y=Math.max(floor,player.y+player.vy*dt);if(player.y===floor)player.vy=0;}
  if(state.stage===1&&distance2(player,missions[1].target)<5.5)stageUp();
