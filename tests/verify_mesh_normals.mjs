@@ -85,3 +85,23 @@ assert.ok(movingCar.data.some((v,i)=>i%10===1&&Math.abs(v-carNear.data[i])>.005)
 assert.ok(movingCar.data.slice(660,900).some((v,i)=>Math.abs(v-carNear.data[660+i])>.01),'wheels rotate');
 assert.ok(movingCar.data.every(Number.isFinite));
 console.log('Vehicle wheel rotation and bounded suspension geometry verified');
+
+const faceStart=source.indexOf('function characterDetails('),faceEnd=source.indexOf('const skyTrail=',faceStart);
+assert.ok(faceStart>=0&&faceEnd>faceStart,'face geometry must exist');
+const {characterDetails}=new Function(source.slice(start,end)+source.slice(faceStart,faceEnd)+';return {characterDetails};')();
+const faceOpen=new Mesh(),faceBlink=new Mesh(),faceTurned=new Mesh(),faceFar=new Mesh();
+characterDetails(faceOpen,0,0,0,0,1,C.skin,C.jacket,1);
+characterDetails(faceBlink,0,0,0,0,1,C.skin,C.jacket,4.25);
+characterDetails(faceTurned,0,0,0,Math.PI/2,1,C.skin,C.jacket,1);
+characterDetails(faceFar,0,0,0,0,.65,C.skin,C.jacket,1);
+assert.ok(faceOpen.count()>0&&faceOpen.count()<=600);
+assert.equal(faceOpen.count(),faceBlink.count());
+assert.equal(faceFar.count(),0);
+assert.ok(faceOpen.data.some((v,i)=>i%10===1&&Math.abs(v-faceBlink.data[i])>.01),'blink moves eyelid geometry');
+for(let i=0;i<faceOpen.data.length;i+=10){
+ assert.ok(faceOpen.data.slice(i,i+10).every(Number.isFinite));
+ assert.ok(Math.abs(faceTurned.data[i]+faceOpen.data[i+2])<.00001);
+ assert.ok(Math.abs(faceTurned.data[i+2]-faceOpen.data[i])<.00001);
+}
+assert.ok(source.includes('characterDetails(m,player.x,player.y,player.z,player.heading'));
+console.log('Near-character facial and clothing details, blink and heading verified');
