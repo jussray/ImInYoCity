@@ -1,0 +1,33 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const source=fs.readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
+const start=source.indexOf('function setupInput()'),end=source.indexOf('function boot()',start);
+assert.ok(start>=0&&end>start);
+const setup=source.slice(start,end);
+const proof=new Function(setup+`
+const state={started:true,paused:false,time:1},controls={x:0,y:0,sprint:false,basisYaw:null};
+let joyId=null,lookPointer=null,lookX=0,lookY=0,cameraYaw=0,cameraPitch=.28,lookOverrideUntil=0,resetPointerInputs=()=>{};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),keys=new Set();
+function node(){return {handlers:{},style:{},captures:new Set(),addEventListener(k,f){(this.handlers[k]??=[]).push(f)},setPointerCapture(id){this.captures.add(id)},hasPointerCapture(id){return this.captures.has(id)},releasePointerCapture(id){this.captures.delete(id)},getBoundingClientRect(){return {left:0,top:0,width:120,height:120}},fire(k,id,x,y){for(const f of this.handlers[k]||[])f({pointerId:id,clientX:x,clientY:y,pointerType:'touch',currentTarget:this,preventDefault(){}});if(k==='pointerup'||k==='pointercancel')this.captures.delete(id)}}}
+const els={},$=id=>els[id]??=node(),canvas=node(),window=node(),document=node();
+const noop=()=>{},closeDialogue=noop,setCinema=noop,start=noop,fly=noop,interact=noop,pulse=noop,jump=noop,openJournal=noop,closeJournal=noop,pause=noop,reset=noop,toast=noop,initAudio=noop;
+setupInput();
+const joy=$('moveJoystick'),look=$('lookArea');
+joy.fire('pointerdown',11,60,60);joy.fire('pointermove',11,100,60);
+canvas.fire('pointerdown',12,220,200);canvas.fire('pointermove',12,268,175);
+const held={joy:joyId,look:lookPointer,x:controls.x,yaw:cameraYaw};
+joy.fire('pointerdown',13,20,60);joy.fire('pointerup',13,20,60);
+const unrelated={joy:joyId,x:controls.x};
+canvas.fire('pointerup',12,268,175);
+const releasedLook={joy:joyId,look:lookPointer,x:controls.x};
+controls.basisYaw=1.4;joy.fire('pointerup',11,100,60);
+const releasedJoy={joy:joyId,x:controls.x,basis:controls.basisYaw};
+joy.fire('pointerdown',21,60,60);look.fire('pointerdown',22,220,200);resetPointerInputs();
+return {held,unrelated,releasedLook,releasedJoy,reset:{joy:joyId,look:lookPointer,captures:joy.captures.size+look.captures.size+canvas.captures.size}};
+`)();
+assert.equal(proof.held.joy,11);assert.equal(proof.held.look,12);assert.ok(proof.held.x>.8&&proof.held.yaw>.25,'canvas touch camera must coexist with joystick');
+assert.equal(proof.unrelated.joy,11);assert.ok(proof.unrelated.x>.8);
+assert.equal(proof.releasedLook.look,null);assert.equal(proof.releasedLook.joy,11);assert.ok(proof.releasedLook.x>.8);
+assert.equal(proof.releasedJoy.joy,null);assert.equal(proof.releasedJoy.x,0);assert.equal(proof.releasedJoy.basis,null);
+assert.equal(proof.reset.joy,null);assert.equal(proof.reset.look,null);assert.equal(proof.reset.captures,0);
+console.log('Independent touch ownership, canvas drag, partial release and reset verified');

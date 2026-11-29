@@ -150,14 +150,29 @@ with sync_playwright() as p:
             def multi_touch(typ,points):
                 session.send('Input.dispatchTouchEvent',{'type':typ,'touchPoints':points})
             joy_x,joy_y=x,y
-            multi_touch('touchStart',[touch_point(joy_x,joy_y,11)])
-            multi_touch('touchMove',[touch_point(joy_x+40,joy_y,11)])
-            multi_touch('touchStart',[touch_point(joy_x+40,joy_y,11),touch_point(lx,ly,12)])
+            # Hit-test the camera lane rather than dispatch through a dialogue button.
+            lane=page.evaluate("""() => {
+                const a=document.querySelector('#lookArea'),r=a.getBoundingClientRect();
+                for(const v of [.25,.45,.65,.10])for(const u of [.12,.25,.40]){
+                    const x=Math.round(r.left+r.width*u),y=Math.round(r.top+r.height*v);
+                    if(x+48<innerWidth && y-25>0 && [0,16,32,48].every(d=>{
+                        const e=document.elementFromPoint(x+d,y-d*25/48);
+                        return e && (a.contains(e)||e.id==='game');
+                    })) return {x,y};
+                }
+                return null;
+            }""")
+            assert lane, 'No unobstructed camera gesture lane'
+            lx,ly=lane['x'],lane['y']
+            multi_touch('touchStart',[touch_point(joy_x,joy_y,11),touch_point(lx,ly,12)])
+            page.wait_for_function("window.__imInYoCityDebug().joyActive && window.__imInYoCityDebug().lookActive", timeout=10000)
             both_start=page.evaluate('window.__imInYoCityDebug()')
-            multi_touch('touchMove',[touch_point(joy_x+40,joy_y,11),touch_point(lx+48,ly-25,12)])
-            page.wait_for_timeout(150)
-            both=page.evaluate('window.__imInYoCityDebug()')
-            assert both['inputX']>.8 and both['cameraYaw']>both_start['cameraYaw']+.25, 'Dual-thumb camera/joystick conflict'
+            multi_touch('touchMove',[touch_point(joy_x+joy['width']*.33,joy_y,11),touch_point(lx+48,ly-25,12)])
+            both=page.wait_for_function(
+                "start=>{const s=window.__imInYoCityDebug();return s.joyActive&&s.lookActive&&s.inputX>.8&&s.cameraYaw>start.cameraYaw+.25?s:false;}",
+                arg=both_start,timeout=10000,
+            ).json_value()
+            assert both['inputX']>.8 and both['cameraYaw']>both_start['cameraYaw']+.25, (both_start,both)
             # CDP touchEnd lists the contact being released, unlike touchMove.
             multi_touch('touchEnd',[touch_point(lx+48,ly-25,12)])
             assert page.evaluate('window.__imInYoCityDebug().inputX')>.8, 'Releasing camera thumb stopped joystick'
