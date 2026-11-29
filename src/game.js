@@ -131,8 +131,44 @@ function cameraGoal(aim,dist,rise){
  cameraOrbitOffset=bestOffset;
  return goal;
 }
+// BEGIN playable architecture v1: shallow facade details, within existing collision allowance.
+function facadeDetail(m,x,z,w,d,h,color,kind){
+ const stone=tint(color,1.24),shadow=tint(color,.46),sill=tint(color,.83);
+ // Four facade coordinate frames, not a flat screen overlay.
+ for(const axis of [0,1])for(const side of [-1,1]){
+  const span=axis===0?w:d,depth=axis===0?d:w;
+  const strip=(u,y,width,height,offset,thick,col,glow=0)=>{
+   if(axis===0)m.box(x+u,y,z+side*(depth/2+offset),width,height,thick,col,glow);
+   else m.box(x+side*(depth/2+offset),y,z+u,thick,height,width,col,glow);
+  };
+  strip(0,.13,span,.16,.035,.07,shadow);
+  strip(0,.31,span,.095,.052,.08,stone);
+  for(const edge of [-1,1])strip(edge*(span/2-.14),.41,.13,Math.max(.1,h-.74),.038,.075,sill);
+  for(let y=2.39;y<h-.38;y+=2.25)strip(0,y,span-.28,.065,.045,.08,stone);
+  if(axis===0&&side===1&&kind==='row'){
+   const door=Math.min(1.15,span*.42);
+   for(const edge of [-1,1])strip(edge*(door/2+.08),.12,.11,1.95,.047,.085,stone);
+   strip(0,2.07,door+.26,.17,.047,.085,stone);
+  }
+  if(axis===0&&side===1&&kind==='shop'){
+   for(const u of [-.31,0,.31])strip(u*span,1.86,.065,1.0,.067,.055,shadow);
+   strip(0,2.83,span*.7,.12,.048,.08,stone);
+  }
+ }
+}
+function facadeWindow(m,x,y,z,side,color,glow){
+ // Frame surrounds rather than covers original window glazing.
+ const frame=hex('#6e7085'),dark=hex('#252d48'),outer=z+side*.043;
+ for(const edge of [-1,1])m.box(x+edge*.34,y-.07,outer,.075,.90,.065,frame);
+ m.box(x,y-.07,outer,.75,.075,.065,frame);
+ m.box(x,y+.76,outer,.75,.075,.065,frame);
+ m.box(x,y+.32,z+side*.054,.60,.042,.055,dark);
+ m.box(x,y-.105,z+side*.059,.79,.048,.075,frame);
+}
+// END playable architecture v1
 function building(m,x,z,w,d,h,color,kind='regular'){
   cameraSolid(x,z,w,d,h);
+  facadeDetail(m,x,z,w,d,h,color,kind);
   m.box(x,0.12,z,w,h,d,color);
   m.box(x,h,z,w+.5,.32,d+.5,tint(color,.57));
   if(kind==='tower'){cameraSolid(x,z,w*.5,d*.52,h+.32+Math.min(8,h*.35));m.box(x,h+.32,z,w*.5,Math.min(8,h*.35),d*.52,tint(color,1.12));const ct=h+.32+Math.min(8,h*.35),cw=w*.5+.06,cd=d*.52+.06;m.box(x,ct-.14,z-cd/2,cw,.22,.12,C.cyan,2.1);m.box(x,ct-.14,z+cd/2,cw,.22,.12,C.cyan,2.1);m.box(x-cw/2,ct-.14,z,.12,.22,cd,C.cyan,2.1);m.box(x+cw/2,ct-.14,z,.12,.22,cd,C.cyan,2.1);m.box(x,h+.3,z+d/2+.27,w+.5,.07,.06,C.cyan,1.2);m.box(x,h+7,z,.12,4,.12,C.gold,1);}
@@ -141,7 +177,8 @@ function building(m,x,z,w,d,h,color,kind='regular'){
   for(let j=0;j<floors;j++) for(let i=0;i<cols;i++){
     if(rnd()>.54)continue;const win=(rnd()>.37?C.gold:C.light),wx=x-w/2+(i+.5)*w/cols,wy=1.4+j*2.25;
     m.box(wx,wy,z+d/2+.017,.6,.76,.045,win,.72);
-    if(rnd()>.38)m.box(wx,wy,z-d/2-.017,.6,.76,.045,win,.58);
+    facadeWindow(m,wx,wy,z+d/2,1,win,.72);
+    if(rnd()>.38){m.box(wx,wy,z-d/2-.017,.6,.76,.045,win,.58);facadeWindow(m,wx,wy,z-d/2,-1,win,.58);}
   }
   if(kind==='shop'){const blade=hash01(x,z)>.5?C.cyan:C.magenta;m.box(x+w/2-.35,2.2,z+d/2+.42,.14,1.9,.62,blade,1.9);m.box(x+w/2-.35,2.2,z+d/2+.42,.2,1.9,.2,C.dark,0);m.box(x,.95,z+d/2+.3,w*.9,.5,.65,C.magenta,.6);m.box(x,1.9,z+d/2+.025,w*.7,.9,.06,C.light,.4);}
   if(kind==='row'){m.box(x,2,z+d/2+.04,1.5,2.5,.06,tint(color,.63));m.box(x,0,z+d/2+.2,1.15,1.95,.2,C.dark);}
