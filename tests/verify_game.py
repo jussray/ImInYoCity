@@ -109,9 +109,15 @@ with sync_playwright() as p:
             page.mouse.move(x,y)
             page.mouse.down()
             page.mouse.move(x+joy['width']*.33,y,steps=4)
-            page.wait_for_timeout(1500)
-            moved=page.evaluate('window.__imInYoCityDebug()')
-            page.mouse.up()
+            try:
+                # Capture a genuinely moving frame, not a later frame after
+                # reaching a building: distance-driven gait correctly stops at walls.
+                moved=page.wait_for_function(
+                    "({x}) => {const s=window.__imInYoCityDebug(); return s.x>x+4 && s.heading>1.2 && s.gait>.7 ? s : false;}",
+                    arg={'x':before['x']}, timeout=10000,
+                ).json_value()
+            finally:
+                page.mouse.up()
             reset=page.evaluate('window.__imInYoCityDebug()')
             assert moved['x'] > before['x'] + 4, (before,moved)
             assert abs(moved['z']-before['z']) < .8, 'Camera feedback bent joystick movement into a spiral'
@@ -120,7 +126,7 @@ with sync_playwright() as p:
             assert moved['sprinting'] is True, 'Outer joystick range must activate analog sprint'
             assert reset['inputX']==0 and reset['inputY']==0, 'Joystick stuck'
             assert reset['sprinting'] is False, 'Sprint must reset after pointer release'
-            page.wait_for_timeout(300)
+            page.wait_for_function('window.__imInYoCityDebug().gait < .2', timeout=10000)
             assert page.evaluate('window.__imInYoCityDebug().gait') < .2, 'Avatar remains in walk cycle after release'
             page.mouse.move(x,y);page.mouse.down()
             page.mouse.move(x+joy['width']*.12,y,steps=3)
