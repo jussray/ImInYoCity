@@ -36,22 +36,24 @@ class Mesh{
   quad(a,b,c,d,color,glow=0){this.tri(a,b,c,color,glow);this.tri(a,c,d,color,glow);}
   plane(x,z,w,d,y,color,glow=0){this.quad([x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],color,glow);}
   box(x,y,z,w,h,d,color,glow=0){const xa=x-w/2,xb=x+w/2,ya=y,yb=y+h,za=z-d/2,zb=z+d/2;
-    this.quad([xa,ya,za],[xb,ya,za],[xb,yb,za],[xa,yb,za],color,glow);
-    this.quad([xb,ya,zb],[xa,ya,zb],[xa,yb,zb],[xb,yb,zb],tint(color,.78),glow);
-    this.quad([xa,ya,zb],[xa,ya,za],[xa,yb,za],[xa,yb,zb],tint(color,.88),glow);
-    this.quad([xb,ya,za],[xb,ya,zb],[xb,yb,zb],[xb,yb,za],tint(color,.69),glow);
-    this.quad([xa,yb,za],[xb,yb,za],[xb,yb,zb],[xa,yb,zb],tint(color,1.13),glow);
-    this.quad([xb,ya,za],[xa,ya,za],[xa,ya,zb],[xb,ya,zb],tint(color,.55),glow);
+    const face=(a,b,c,d,col,g)=>this.quad(a,d,c,b,col,g);
+    face([xa,ya,za],[xb,ya,za],[xb,yb,za],[xa,yb,za],color,glow);
+    face([xb,ya,zb],[xa,ya,zb],[xa,yb,zb],[xb,yb,zb],tint(color,.78),glow);
+    face([xa,ya,zb],[xa,ya,za],[xa,yb,za],[xa,yb,zb],tint(color,.88),glow);
+    face([xb,ya,za],[xb,ya,zb],[xb,yb,zb],[xb,yb,za],tint(color,.69),glow);
+    face([xa,yb,za],[xb,yb,za],[xb,yb,zb],[xa,yb,zb],tint(color,1.13),glow);
+    face([xb,ya,za],[xa,ya,za],[xa,ya,zb],[xb,ya,zb],tint(color,.55),glow);
   }
   rotatedBox(x,y,z,w,h,d,angle,color,glow=0){
     // Rotated local geometry: the avatar faces -Z at zero heading and +X at PI/2.
     const co=Math.cos(angle),si=Math.sin(angle),hw=w/2,hd=d/2;
+    const face=(a,b,c,d,col,g)=>this.quad(a,d,c,b,col,g);
     const p=(a,b,c)=>[x+co*a-si*c,y+b,z+si*a+co*c];
     const a=p(-hw,0,-hd),b=p(hw,0,-hd),c=p(hw,h,-hd),d0=p(-hw,h,-hd);
     const e=p(-hw,0,hd),f=p(hw,0,hd),g=p(hw,h,hd),j=p(-hw,h,hd);
-    this.quad(a,b,c,d0,color,glow);this.quad(f,e,j,g,tint(color,.78),glow);
-    this.quad(e,a,d0,j,tint(color,.88),glow);this.quad(b,f,g,c,tint(color,.69),glow);
-    this.quad(d0,c,g,j,tint(color,1.13),glow);this.quad(b,a,e,f,tint(color,.55),glow);
+    face(a,b,c,d0,color,glow);face(f,e,j,g,tint(color,.78),glow);
+    face(e,a,d0,j,tint(color,.88),glow);face(b,f,g,c,tint(color,.69),glow);
+    face(d0,c,g,j,tint(color,1.13),glow);face(b,a,e,f,tint(color,.55),glow);
   }
   rod(a,b,r,color,glow=0){const side=V.norm(V.cross(V.sub(b,a),[0,0,1]));const s=side.map(k=>k*r),q=[s[0],s[1],s[2]];this.quad([a[0]+q[0],a[1]+q[1],a[2]+q[2]],[a[0]-q[0],a[1]-q[1],a[2]-q[2]],[b[0]-q[0],b[1]-q[1],b[2]-q[2]],[b[0]+q[0],b[1]+q[1],b[2]+q[2]],color,glow);}
   orb(x,y,z,r,color,glow=0,lat=5,lon=8){for(let a=0;a<lat;a++){const th0=a/lat*PI,th1=(a+1)/lat*PI;for(let b=0;b<lon;b++){const ph0=b/lon*2*PI,ph1=(b+1)/lon*2*PI;const p=(th,ph)=>[x+r*Math.sin(th)*Math.cos(ph),y+r*Math.cos(th),z+r*Math.sin(th)*Math.sin(ph)];this.quad(p(th0,ph0),p(th0,ph1),p(th1,ph1),p(th1,ph0),color,glow);}}}
