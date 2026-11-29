@@ -278,8 +278,8 @@ function trafficCar(m,x,z,color,detail){
  else{
   // Sloped windshield, tapered roof and wheels. Travel direction remains +X.
   const a=x-.92,b=x+.98,ra=x-.52,rb=x+.42,lo=z-.78,hi=z+.78,rl=z-.65,rh=z+.65,y=.94,t=1.52;
-  m.quad([a,y,lo],[ra,t,rl],[ra,t,rh],[a,y,hi],C.dark);
-  m.quad([b,y,hi],[rb,t,rh],[rb,t,rl],[b,y,lo],C.dark);
+  m.quad([a,y,lo],[a,y,hi],[ra,t,rh],[ra,t,rl],C.dark);
+  m.quad([b,y,hi],[b,y,lo],[rb,t,rl],[rb,t,rh],C.dark);
   m.quad([a,y,lo],[ra,t,rl],[rb,t,rl],[b,y,lo],tint(C.light,.38));
   m.quad([b,y,hi],[rb,t,rh],[ra,t,rh],[a,y,hi],tint(C.light,.38));
   m.quad([ra,t,rl],[ra,t,rh],[rb,t,rh],[rb,t,rl],color);
