@@ -55,6 +55,16 @@ class Mesh{
     face(e,a,d0,j,tint(color,.88),glow);face(b,f,g,c,tint(color,.69),glow);
     face(d0,c,g,j,tint(color,1.13),glow);face(b,a,e,f,tint(color,.55),glow);
   }
+  // Convex eight-sided clothing/head silhouette, with tapered caps. No textures or extra draw calls.
+  chamferedBox(x,y,z,w,h,d,angle,color,glow=0){
+    const co=Math.cos(angle),si=Math.sin(angle),a=w/2,b=d/2,cut=Math.min(a,b)*.32,cap=Math.min(h*.18,cut);
+    const ring=[[-a+cut,-b],[a-cut,-b],[a,-b+cut],[a,b-cut],[a-cut,b],[-a+cut,b],[-a,b-cut],[-a,-b+cut]];
+    const p=(u,v,q)=>[x+co*u-si*q,y+v,z+si*u+co*q];
+    const rows=[[0,.78],[cap,1],[h-cap,1],[h,.78]].map(([v,s])=>ring.map(([u,q])=>p(u*s,v,q*s)));
+    for(let j=0;j<3;j++)for(let k=0;k<8;k++){const n=(k+1)%8;this.quad(rows[j][k],rows[j+1][k],rows[j+1][n],rows[j][n],color,glow);}
+    // Cap fans have outward winding; central fans avoid skinny corner triangles.
+    for(let k=0;k<8;k++){const n=(k+1)%8;this.tri(p(0,0,0),rows[0][k],rows[0][n],color,glow);this.tri(p(0,h,0),rows[3][n],rows[3][k],color,glow);}
+  }
   rod(a,b,r,color,glow=0){const side=V.norm(V.cross(V.sub(b,a),[0,0,1]));const s=side.map(k=>k*r),q=[s[0],s[1],s[2]];this.quad([a[0]+q[0],a[1]+q[1],a[2]+q[2]],[a[0]-q[0],a[1]-q[1],a[2]-q[2]],[b[0]-q[0],b[1]-q[1],b[2]-q[2]],[b[0]+q[0],b[1]+q[1],b[2]+q[2]],color,glow);}
   orb(x,y,z,r,color,glow=0,lat=5,lon=8){for(let a=0;a<lat;a++){const th0=a/lat*PI,th1=(a+1)/lat*PI;for(let b=0;b<lon;b++){const ph0=b/lon*2*PI,ph1=(b+1)/lon*2*PI;const p=(th,ph)=>[x+r*Math.sin(th)*Math.cos(ph),y+r*Math.cos(th),z+r*Math.sin(th)*Math.sin(ph)];this.quad(p(th0,ph0),p(th0,ph1),p(th1,ph1),p(th1,ph0),color,glow);}}}
   pyramid(x,y,z,w,h,color,glow=0){const a=[x-w/2,y,z-w/2],b=[x+w/2,y,z-w/2],c=[x+w/2,y,z+w/2],d=[x-w/2,y,z+w/2],top=[x,y+h,z];this.tri(a,b,top,color,glow);this.tri(b,c,top,color,glow);this.tri(c,d,top,color,glow);this.tri(d,a,top,color,glow);}
@@ -259,7 +269,7 @@ function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premul
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);state.webgl=true;
 }
 function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);for(const [loc,count,offset] of [[shader.pos,3,0],[shader.normal,3,3],[shader.color,3,6],[shader.glow,1,9]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,count,gl.FLOAT,false,40,offset*4);}}
-function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){const swing=Math.sin(walk*8)*.32*gait;const co=Math.cos(angle),si=Math.sin(angle);function bx(dx,yy,dz,w,h,d,c,glow=0){const a=dx*scale,b=dz*scale;m.rotatedBox(x+co*a-si*b,y+yy,z+si*a+co*b,w*scale,h*scale,d*scale,angle,c,glow);}
+function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){const swing=Math.sin(walk*8)*.32*gait;const co=Math.cos(angle),si=Math.sin(angle);function bx(dx,yy,dz,w,h,d,c,glow=0){const a=dx*scale,b=dz*scale;m[scale>=.8?'chamferedBox':'rotatedBox'](x+co*a-si*b,y+yy,z+si*a+co*b,w*scale,h*scale,d*scale,angle,c,glow);}
  bx(0,1.05*scale,0,.82,1.2,.5,shirt);bx(0,2.35*scale,0,.53,.5,.52,skin);bx(0,2.76*scale,-.03,.55,.2,.55,C.dark);bx(-.63,.96*scale+swing*.2,0,.25,.97,.32,shirt);bx(.63,.96*scale-swing*.2,0,.25,.97,.32,shirt);bx(-.23,0,swing*.28,.28,1,.34,C.dark);bx(.23,0,-swing*.28,.28,1,.34,C.dark);bx(-.23,-.04,swing*.3-.12,.36,.2,.5,C.white);bx(.23,-.04,-swing*.3-.12,.36,.2,.5,C.white);
 }
 const skyTrail=[];
