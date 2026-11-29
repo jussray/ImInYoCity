@@ -34,3 +34,15 @@ for(const angle of [0,.7,Math.PI]){
  assert.equal(far.count(),324,'crowd retains existing geometry budget');
 }
 console.log('Near-character geometry and crowd budget verified');
+
+const cs=source.indexOf('function trafficCar('),ce=source.indexOf('const skyTrail=',cs);
+assert.ok(cs>=0&&ce>cs,'traffic mesh function must exist');
+const {trafficCar}=new Function(source.slice(start,end)+source.slice(cs,ce)+';return {trafficCar};')();
+const carNear=new Mesh(),carFar=new Mesh();
+trafficCar(carNear,0,0,C.blue,true);trafficCar(carFar,0,0,C.blue,false);
+assert.ok(carNear.count()>carFar.count()&&carNear.count()<600,'traffic detail stays bounded');
+for(let i=0;i<carNear.data.length;i+=10){
+ assert.ok(carNear.data.slice(i,i+10).every(Number.isFinite));
+ assert.ok(Math.abs(carNear.data[i])<1.8&&carNear.data[i+1]>=0&&carNear.data[i+1]<=1.6&&Math.abs(carNear.data[i+2])<1,'vehicle retains its lane envelope');
+}
+console.log('Traffic near/far geometry budget verified');
