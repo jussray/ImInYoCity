@@ -105,3 +105,30 @@ for(let i=0;i<faceOpen.data.length;i+=10){
 }
 assert.ok(source.includes('characterDetails(m,player.x,player.y,player.z,player.heading'));
 console.log('Near-character facial and clothing details, blink and heading verified');
+
+const streetStart=source.indexOf('function addPhillyStreetDetail('),streetEnd=source.indexOf('function makeCity(',streetStart);
+assert.ok(streetStart>=0&&streetEnd>streetStart,'street detail geometry is missing');
+const streetDetail=new Function(source.slice(start,end)+source.slice(streetStart,streetEnd)+';return addPhillyStreetDetail;')();
+const phillyStreet=new Mesh();const streetPieces=streetDetail(phillyStreet);
+assert.ok(streetPieces>=100&&streetPieces<=900,'bounded street ornament count');
+assert.equal(phillyStreet.count(),streetPieces*6);
+for(let i=0;i<phillyStreet.data.length;i+=10){
+ const [x,y,z,nx,ny,nz]=phillyStreet.data.slice(i,i+6);
+ assert.ok(x>=-43&&x<=43&&z>=-67&&z<=67,'street bounds');
+ assert.ok(y>=.025&&y<=.045,'paint height');
+ assert.ok(Math.abs(nx)<.00001&&ny>.999&&Math.abs(nz)<.00001,'paint winding');
+}
+const facadeStart=source.indexOf('function addPhillyFacadeDetail('),facadeEnd=source.indexOf('function building(',facadeStart);
+assert.ok(facadeStart>=0&&facadeEnd>facadeStart,'facade function exists');
+const facadeDetail=new Function(source.slice(start,end)+source.slice(facadeStart,facadeEnd)+';return addPhillyFacadeDetail;')();
+const rowFacade=new Mesh(),towerFacade=new Mesh();
+const rowPieces=facadeDetail(rowFacade,0,0,5,5,6,C.brick,'row'),towerPieces=facadeDetail(towerFacade,0,0,5,5,28,C.blue,'tower');
+assert.ok(rowPieces>=6&&towerPieces>rowPieces&&towerPieces<=80,'facade budget');
+assert.equal(rowFacade.count(),rowPieces*36);
+assert.equal(towerFacade.count(),towerPieces*36);
+for(let i=0;i<towerFacade.data.length;i+=10){
+ assert.ok(towerFacade.data.slice(i,i+10).every(Number.isFinite),'finite cladding');
+ assert.ok(Math.abs(towerFacade.data[i])<=2.60&&Math.abs(towerFacade.data[i+2])<=2.60,'cladding stays inside existing camera tolerance');
+}
+assert.ok(source.includes('addPhillyStreetDetail(m);')&&source.includes('addPhillyFacadeDetail(m,x,z,w,d,h,color,kind);'),'scene binding');
+console.log('Philadelphia street markings and facade geometry verified');
