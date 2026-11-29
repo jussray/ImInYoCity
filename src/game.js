@@ -350,6 +350,25 @@ const missions=[
 ];
 const dronePositions=[{x:25,z:-17,y:10},{x:35,z:-23,y:14},{x:18,z:-29,y:11}];
 const drones=dronePositions.map((d,i)=>({...d,id:i,disabled:false}));
+// BEGIN active arcade encounter v1
+function arcadeEncounterTick(enc,foes,p,dt,active){
+ if(!active){enc.phase='idle';enc.timer=0;enc.target=null;enc.attacker=null;enc.stage=null;return null;}
+ enc.shield=Math.min(100,enc.shield+dt*3);
+ if(enc.phase==='idle'){const eligible=foes.filter(e=>Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)<18);if(!eligible.length)return null;enc.timer+=dt;if(enc.timer<.8)return null;enc.attacker=eligible[enc.turn%eligible.length];enc.turn++;enc.target={x:p.x,y:p.y,z:p.z};enc.phase='charge';enc.timer=0;return 'charge';}
+ if(enc.phase==='charge'&&!foes.includes(enc.attacker)){enc.phase='recover';enc.timer=0;return 'interrupt';}
+ enc.timer+=dt;
+ if(enc.phase==='charge'&&enc.timer>=1.2){enc.phase='impact';enc.timer=0;const hit=Math.hypot(p.x-enc.target.x,p.y-enc.target.y,p.z-enc.target.z)<2.8;if(hit){enc.shield=Math.max(0,enc.shield-18);if(enc.shield===0){enc.shield=50;enc.phase='recover';return 'recharge';}return 'hit';}return 'dodge';}
+ if(enc.phase==='impact'&&enc.timer>=.35){enc.phase='recover';enc.timer=0;}
+ if(enc.phase==='recover'&&enc.timer>=1.4){enc.phase='idle';enc.timer=0;enc.target=null;enc.attacker=null;}
+ return null;
+}
+function newArcadeEncounter(){return {phase:'idle',timer:0,target:null,attacker:null,shield:100,turn:0,stage:null};}
+// END active arcade encounter v1
+const droneEncounter=newArcadeEncounter();
+function updateDroneEncounter(dt){const event=arcadeEncounterTick(droneEncounter,drones.filter(d=>!d.disabled),{x:player.x,y:player.y+1,z:player.z},dt,state.stage===3);if(event==='charge')toast('SIGNAL SURGE • MOVE OUT OF THE GLOW');if(event==='hit')toast('SIGNAL FIELD • '+Math.round(droneEncounter.shield)+'%');if(event==='dodge')toast('SURGE EVADED • COUNTER WINDOW');if(event==='recharge')toast('SIGNAL FIELD RECHARGING');}
+function drawDroneEncounter(m){const e=droneEncounter,q=e.target;if(!q||!['charge','impact'].includes(e.phase))return;const c=e.phase==='charge'?'#ffba65':'#8beaff';for(let i=0;i<16;i++){const a=i*Math.PI/8;m.orb(q.x+Math.cos(a)*2.8,q.y,q.z+Math.sin(a)*2.8,.16,c,1.2,4,6);}if(e.phase==='impact')m.orb(q.x,q.y,q.z,.72,c,1.3,6,8);}
+function drawDroneEncounter2D(ctx){const e=droneEncounter,q=e.target;if(!q||!['charge','impact'].includes(e.phase))return;ctx.save();ctx.strokeStyle=e.phase==='charge'?'#ffba65':'#8beaff';ctx.lineWidth=3;ctx.beginPath();let started=false;for(let i=0;i<=24;i++){const a=i*Math.PI/12,p=screenProject(q.x+Math.cos(a)*2.8,q.y,q.z+Math.sin(a)*2.8);if(!p.visible)continue;if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);}ctx.stroke();ctx.restore();}
+
 const controls={x:0,y:0,sprint:false,look:false,basisYaw:null};
 let resetPointerInputs=()=>{}; // installed by setupInput; releases mobile controls on pause/background
 const keys=new Set();
@@ -459,7 +478,7 @@ function buildStreetVehicle(m,x,z,paint,yaw=0,scale=1){
  }
 }
 // END playable street vehicle v1
-function dynamicGeometry(){const m=new Mesh();const t=state.time;
+function dynamicGeometry(){const m=new Mesh();const t=state.time;drawDroneEncounter(m);
  // Player's coat, head, shoes and glowing backpack are genuine scene geometry.
  humanoid(m,player.x,player.y,player.z,C.jacket,C.skin,player.heading,player.walk,1,player.gait);
  // Backpack and front crest turn with the character instead of sliding in world Z.
@@ -542,6 +561,7 @@ function fallbackRenderer(){const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.m
   for(const b of fallbackBuildings.filter(b=>screenProject(b.x,0,b.z).depth>2).sort((a,b)=>screenProject(b.x,0,b.z).depth-screenProject(a.x,0,a.z).depth))fallbackBox(ctx,b);
   const npc=screenProject(-2,0,8);if(npc.visible){ctx.fillStyle='#f4b4e9';ctx.fillRect(npc.x-5,npc.y-37,10,25);ctx.beginPath();ctx.arc(npc.x,npc.y-42,8,0,PI*2);ctx.fill();}
   for(const drone of drones){if(drone.disabled)continue;const p=screenProject(drone.x,drone.y+Math.sin(state.time*3)*.5,drone.z);if(!p.visible)continue;const r=clamp(120/p.depth,4,15);ctx.fillStyle='#d88aff';ctx.shadowColor='#c97aff';ctx.shadowBlur=16;ctx.beginPath();ctx.moveTo(p.x,p.y-r);ctx.lineTo(p.x+r,p.y);ctx.lineTo(p.x,p.y+r);ctx.lineTo(p.x-r,p.y);ctx.closePath();ctx.fill();ctx.shadowBlur=0;}
+  drawDroneEncounter2D(ctx);
   const p=screenProject(player.x,player.y,player.z),r=clamp(400/p.depth,17,42);paintFallbackAvatar(ctx,p,r);
   if(player.sky){ctx.strokeStyle='#a3eafb';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y-r,28+Math.sin(state.time*3)*5,0,PI*2);ctx.stroke();}
   if(state.time-pulseAt<.7){ctx.strokeStyle='#85ffff';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(p.x,p.y,Math.max(3,(state.time-pulseAt)*300),Math.max(2,(state.time-pulseAt)*80),0,0,2*PI);ctx.stroke();}
@@ -585,7 +605,7 @@ function jump(){if(!state.started||state.paused)return;if(player.sky){player.y=c
 function pulse(){if(!state.started||state.paused)return;if(state.time-pulseAt<.72)return;pulseAt=state.time;state.pulses++;sound(200,.30,'sawtooth',.07);if(state.stage===3){let hit=false;for(const d of drones){if(!d.disabled&&Math.hypot(player.x-d.x,player.z-d.z,player.y+1-d.y)<21){d.disabled=true;state.droneCount++;hit=true;break;}}if(hit){toast(`SIGNAL DRONE DISABLED • ${state.droneCount}/3`);if(state.droneCount===3)stageUp();}else toast('Move closer to a glowing drone.');}else toast('ENERGY PULSE');}
 // Cinema View: film-still framing from the storyboard; HUD off, letterbox on, low hero camera.
 function setCinema(on){if(on&&!state.started)return;state.cinema=on;document.body.classList.toggle('cinema',on);$('letterboxTop').classList.toggle('hidden',!on);$('letterboxBottom').classList.toggle('hidden',!on);if(!on)measureHud();}
-function reset(){closeDialogue();setCinema(false);player.x=-4;player.y=0;player.z=8.2;player.vy=0;player.heading=0;player.sky=false;player.energy=100;player.rep=0;player.walk=0;player.gait=0;state.stage=0;state.droneCount=0;state.pulses=0;cameraYaw=0;cameraPitch=.28;lookPointer=null;lookOverrideUntil=0;camPos=null;cameraOrbitOffset=0;controls.x=controls.y=0;controls.sprint=false;controls.basisYaw=null;pulseAt=-100;drones.forEach(d=>d.disabled=false);$('skyButton').textContent='FLY';updateRep();$('actLabel').textContent=missions[0].act;$('missionTitle').textContent=missions[0].title;$('missionHelp').textContent=missions[0].help;updateJournal();if(state.started)measureHud();}
+function reset(){Object.assign(droneEncounter,newArcadeEncounter());closeDialogue();setCinema(false);player.x=-4;player.y=0;player.z=8.2;player.vy=0;player.heading=0;player.sky=false;player.energy=100;player.rep=0;player.walk=0;player.gait=0;state.stage=0;state.droneCount=0;state.pulses=0;cameraYaw=0;cameraPitch=.28;lookPointer=null;lookOverrideUntil=0;camPos=null;cameraOrbitOffset=0;controls.x=controls.y=0;controls.sprint=false;controls.basisYaw=null;pulseAt=-100;drones.forEach(d=>d.disabled=false);$('skyButton').textContent='FLY';updateRep();$('actLabel').textContent=missions[0].act;$('missionTitle').textContent=missions[0].title;$('missionHelp').textContent=missions[0].help;updateJournal();if(state.started)measureHud();}
 function updateJournal(){$('missionList').innerHTML=missions.slice(0,4).map((m,i)=>`<div class="mission-row ${i<state.stage?'done':''}"><b>${i<state.stage?'✓':i===state.stage?'◆':'○'} 0${i+1}</b><div><strong>${m.title}</strong><small>${m.help}</small></div></div>`).join('');}
 function openJournal(){if(!state.started)return;$('journal').classList.remove('hidden');state.paused=true;}
 function closeJournal(){$('journal').classList.add('hidden');state.paused=false;}
@@ -614,7 +634,7 @@ function update(dt){if(!state.started||state.paused)return;state.time+=dt;const 
  else{player.energy=Math.min(100,player.energy+6.5*dt);player.vy-=18*dt;const floor=groundAt(player.x,player.z,player.y);player.y=Math.max(floor,player.y+player.vy*dt);if(player.y===floor)player.vy=0;}
  if(state.stage===1&&distance2(player,missions[1].target)<5.5)stageUp();
  if(state.stage===2&&player.sky&&Math.hypot(player.x-29,player.z+28)<8&&player.y>7)stageUp();
- state.zone=districtAt(player.x,player.z);
+ updateDroneEncounter(dt);state.zone=districtAt(player.x,player.z);
  }
 function minimap(){const cv=$('minimap'),ctx=cv.getContext('2d'),s=156,scale=1.1;ctx.clearRect(0,0,s,s);ctx.fillStyle='#0d1f34';ctx.fillRect(0,0,s,s);ctx.strokeStyle='#253d58';ctx.lineWidth=4;
  for(let p=-84;p<=84;p+=12){ctx.beginPath();ctx.moveTo(s/2+(p-player.x)*scale,0);ctx.lineTo(s/2+(p-player.x)*scale,s);ctx.stroke();ctx.beginPath();ctx.moveTo(0,s/2+(p-player.z)*scale);ctx.lineTo(s,s/2+(p-player.z)*scale);ctx.stroke();}
@@ -622,7 +642,7 @@ function minimap(){const cv=$('minimap'),ctx=cv.getContext('2d'),s=156,scale=1.1
  const target=missions[state.stage].target;if(target){const x=s/2+(target.x-player.x)*scale,y=s/2+(target.z-player.z)*scale;ctx.fillStyle='#ffd67a';ctx.beginPath();ctx.arc(x,y,4,0,2*PI);ctx.fill();}
  ctx.save();ctx.translate(s/2,s/2);ctx.rotate(player.heading);ctx.fillStyle='#d1faff';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(-5,6);ctx.lineTo(5,6);ctx.closePath();ctx.fill();ctx.restore();}
 let skyHudShown=false;
-function updateHUD(){if(!state.started)return;if(player.sky!==skyHudShown){skyHudShown=player.sky;$('skyHud').classList.toggle('hidden',!skyHudShown);measureHud();}$('district').textContent=state.zone;$('zone').textContent=state.zone;$('energy').firstElementChild.style.width=`${player.energy.toFixed(0)}%`;$('objectiveProgress').textContent=state.stage===3?`${state.droneCount} / 3 DRONES DISABLED`:state.stage===4?'OPEN WORLD UNLOCKED':'';
+function updateHUD(){if(!state.started)return;if(player.sky!==skyHudShown){skyHudShown=player.sky;$('skyHud').classList.toggle('hidden',!skyHudShown);measureHud();}$('district').textContent=state.zone;$('zone').textContent=state.zone;$('energy').firstElementChild.style.width=`${player.energy.toFixed(0)}%`;$('objectiveProgress').textContent=state.stage===3?`${state.droneCount} / 3 DRONES DISABLED · FIELD ${Math.round(droneEncounter.shield)}%`:state.stage===4?'OPEN WORLD UNLOCKED':'';
  const target=missions[state.stage].target;if(!target){$('marker').classList.add('hidden');}else{const v=state.webgl?project(viewProj,target.x,target.y+2,target.z):screenProject(target.x,target.y+2,target.z);const dist=Math.hypot(player.x-target.x,player.z-target.z);$('marker').classList.remove('hidden');const x=clamp(state.webgl?(v.x*.5+.5)*innerWidth:v.x,125,innerWidth-125),y=clamp(state.webgl?(1-(v.y*.5+.5))*innerHeight:v.y,markerBand[0],markerBand[1]);const behind=state.webgl?v.w<=0:!v.visible;$('marker').style.left=`${behind?innerWidth/2:x}px`;$('marker').style.top=`${behind?innerHeight*.52:y}px`;$('markerName').textContent=target.name;$('markerDistance').textContent=`${Math.round(dist)}m`;}if(state.frame%7===0)minimap();if(state.noticeUntil&&performance.now()>state.noticeUntil){$('toast').classList.remove('show');state.noticeUntil=0;}}
 function animate(now){const elapsed=clamp((now-lastFrame)/1000,0,.25);lastFrame=now;renderDt=elapsed;try{for(let left=elapsed;left>0.000001;){const step=Math.min(left,.05);update(step);left-=step;}renderer();state.frame++;if(state.frame%2===0)updateHUD();}catch(err){console.error('Render failure',err);$('fatal').textContent='3D renderer error: '+err.message;$('fatal').classList.remove('hidden');state.webgl=false;}requestAnimationFrame(animate);}
 function setupInput(){const joy=$('moveJoystick'),knob=$('joy-knob');let joyId=null;
@@ -656,7 +676,7 @@ $('cinemaBtn').addEventListener('click',()=>setCinema(true));$('cinemaExit').add
 }
 function boot(){updateJournal();try{init3D();}catch(err){console.warn('WebGL init',err);try{if(gl){const fresh=canvas.cloneNode(false);canvas.replaceWith(fresh);canvas=fresh;gl=null;}setupFallback();}catch(fatal){console.error(fatal);$('fatal').classList.remove('hidden');$('playSound').disabled=true;$('playMuted').disabled=true;}}setupInput();requestAnimationFrame(animate);
  // Read-only debugging observations for deterministic browser tests and production diagnostics.
- window.__imInYoCityDebug=()=>({cinema:state.cinema,started:state.started,paused:state.paused,stage:state.stage,droneCount:state.droneCount,x:player.x,y:player.y,z:player.z,heading:player.heading,cameraYaw,cameraPitch,basisYaw:controls.basisYaw,gait:player.gait,camPos,skyMode:player.sky,energy:player.energy,webgl:state.webgl,fallback:!!state.fallback,pulses:state.pulses,inputX:controls.x,inputY:controls.y,sprinting:controls.sprint,frames:state.frame,mission:missions[state.stage].title,zone:state.zone,staticVertices:staticArray?.length/10||0});
+ window.__imInYoCityDebug=()=>({cinema:state.cinema,started:state.started,paused:state.paused,stage:state.stage,droneCount:state.droneCount,combatPhase:droneEncounter.phase,combatShield:droneEncounter.shield,x:player.x,y:player.y,z:player.z,heading:player.heading,cameraYaw,cameraPitch,basisYaw:controls.basisYaw,gait:player.gait,camPos,skyMode:player.sky,energy:player.energy,webgl:state.webgl,fallback:!!state.fallback,pulses:state.pulses,inputX:controls.x,inputY:controls.y,sprinting:controls.sprint,frames:state.frame,mission:missions[state.stage].title,zone:state.zone,staticVertices:staticArray?.length/10||0});
 }
 boot();
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(err=>console.info('Offline cache unavailable:',err.message)));}
