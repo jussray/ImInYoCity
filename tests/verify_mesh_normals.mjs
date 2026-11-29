@@ -46,3 +46,6 @@ for(let i=0;i<carNear.data.length;i+=10){
  assert.ok(Math.abs(carNear.data[i])<1.8&&carNear.data[i+1]>=0&&carNear.data[i+1]<=1.6&&Math.abs(carNear.data[i+2])<1,'vehicle retains its lane envelope');
 }
 console.log('Traffic near/far geometry budget verified');
+
+// First 36 vertices are the chassis, next 30 are the five roof/glass faces.
+for(let i=36*10;i<66*10;i+=10){const [x,y,z,nx,ny,nz]=carNear.data.slice(i,i+6);assert.ok(x*nx+(y-.96)*ny+z*nz>0,'cabin faces point outward');}
