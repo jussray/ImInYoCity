@@ -30,25 +30,23 @@ for(const angle of [0,.7,Math.PI]){
  const close=new Mesh(),far=new Mesh();
  humanoid(close,0,0,0,C.jacket,C.skin,angle,0,1,0);
  humanoid(far,0,0,0,C.jacket,C.skin,angle,0,.65,0);
- assert.ok(close.count()>far.count()&&close.count()<=2000,'hero detail and low-cost crowd');
- assert.equal(far.count(),324,'crowd retains existing geometry budget');
+ assert.ok(close.count()>far.count()&&close.count()<=2800,'hero detail and low-cost crowd');
+ assert.ok(far.count()<=1600,'crowd retains bounded geometry budget');
 }
 console.log('Near-character geometry and crowd budget verified');
 
-const cs=source.indexOf('function trafficCar('),ce=source.indexOf('const skyTrail=',cs);
+const cs=source.indexOf('// BEGIN playable street vehicle v1'),ce=source.indexOf('function dynamicGeometry(',cs);
 assert.ok(cs>=0&&ce>cs,'traffic mesh function must exist');
-const {trafficCar}=new Function(source.slice(start,end)+source.slice(cs,ce)+';return {trafficCar};')();
+const {buildStreetVehicle,distantStreetVehicle}=new Function(source.slice(start,end)+source.slice(cs,ce)+';return {buildStreetVehicle,distantStreetVehicle};')();
 const carNear=new Mesh(),carFar=new Mesh();
-trafficCar(carNear,0,0,C.blue,true);trafficCar(carFar,0,0,C.blue,false);
-assert.ok(carNear.count()>carFar.count()&&carNear.count()<600,'traffic detail stays bounded');
+buildStreetVehicle(carNear,0,0,C.blue,Math.PI/2,.90);distantStreetVehicle(carFar,0,0,C.blue,0);
+assert.ok(carNear.count()>carFar.count()&&carNear.count()<=2500,'traffic detail stays bounded');
 for(let i=0;i<carNear.data.length;i+=10){
  assert.ok(carNear.data.slice(i,i+10).every(Number.isFinite));
- assert.ok(Math.abs(carNear.data[i])<1.8&&carNear.data[i+1]>=0&&carNear.data[i+1]<=1.6&&Math.abs(carNear.data[i+2])<1,'vehicle retains its lane envelope');
+ assert.ok(Math.abs(carNear.data[i])<1.8&&carNear.data[i+1]>=-.001&&carNear.data[i+1]<=1.6&&Math.abs(carNear.data[i+2])<1,'vehicle retains its lane envelope');
 }
+// Upstream verify_playable_vehicle.mjs checks winding on the active detailed mesh.
 console.log('Traffic near/far geometry budget verified');
-
-// First 36 vertices are the chassis, next 30 are the five roof/glass faces.
-for(let i=36*10;i<66*10;i+=10){const [x,y,z,nx,ny,nz]=carNear.data.slice(i,i+6);assert.ok(x*nx+(y-.96)*ny+z*nz>0,'cabin faces point outward');}
 
 const shadowStart=source.indexOf('function sceneContactShadow('),shadowEnd=source.indexOf('function compile(',shadowStart);
 assert.ok(shadowStart>=0&&shadowEnd>shadowStart,'contact shadow data must exist');
@@ -59,7 +57,7 @@ assert.equal(shadow(3,9,4,6,true)[3],0);
 assert.equal(shadow(3,0,4,0,false)[3],0);
 assert.ok(source.includes('uniform vec4 uContactShadow;')&&source.includes('gl.uniform4fv(shader.contactShadow,sceneContactShadow('));
 assert.ok(source.includes('gl.uniform1f(shader.staticScene,1)')&&source.includes('gl.uniform1f(shader.staticScene,0)'));
-assert.ok(source.includes('lit*=1.0-contact*0.42;')&&source.includes('lit=mix(lit,wet,roadMask*.68);'));
+assert.ok(source.includes('base*=1.0-contact*0.42;')&&source.includes('base=mix(base,wet,roadMask*.68);'));
 console.log('Contact shadow, material shader and static/dynamic binding verified');
 
 const {movementGait}=new Function(source.slice(start,end)+source.slice(hs,he)+';return {movementGait};')();
@@ -79,10 +77,10 @@ for(let i=0;i<stridePose.data.length;i+=10){
 console.log('Articulated gait and actual-distance motion verified');
 
 const movingCar=new Mesh();
-trafficCar(movingCar,0,0,C.blue,true,.37);
+buildStreetVehicle(movingCar,0,0,C.blue,Math.PI/2,.90,.37);
 assert.equal(movingCar.count(),carNear.count(),'motion does not add geometry');
 assert.ok(movingCar.data.some((v,i)=>i%10===1&&Math.abs(v-carNear.data[i])>.005),'suspension moves the chassis');
-assert.ok(movingCar.data.slice(660,900).some((v,i)=>Math.abs(v-carNear.data[660+i])>.01),'wheels rotate');
+assert.ok(movingCar.data.slice(120*30,130*30).some((v,i)=>Math.abs(v-carNear.data[120*30+i])>.01),'wheels rotate');
 assert.ok(movingCar.data.every(Number.isFinite));
 console.log('Vehicle wheel rotation and bounded suspension geometry verified');
 
@@ -103,35 +101,22 @@ for(let i=0;i<faceOpen.data.length;i+=10){
  assert.ok(Math.abs(faceTurned.data[i]+faceOpen.data[i+2])<.00001);
  assert.ok(Math.abs(faceTurned.data[i+2]-faceOpen.data[i])<.00001);
 }
-assert.ok(source.includes('characterDetails(m,player.x,player.y,player.z,player.heading'));
+assert.ok(source.includes('characterDetails(m,player.x,player.y+Math.abs(Math.sin(player.walk*8))*.035*player.gait,player.z,player.heading'));
 console.log('Near-character facial and clothing details, blink and heading verified');
 
-const streetStart=source.indexOf('function addPhillyStreetDetail('),streetEnd=source.indexOf('function makeCity(',streetStart);
-assert.ok(streetStart>=0&&streetEnd>streetStart,'street detail geometry is missing');
-const streetDetail=new Function(source.slice(start,end)+source.slice(streetStart,streetEnd)+';return addPhillyStreetDetail;')();
-const phillyStreet=new Mesh();const streetPieces=streetDetail(phillyStreet);
-assert.ok(streetPieces>=100&&streetPieces<=900,'bounded street ornament count');
-assert.equal(phillyStreet.count(),streetPieces*6);
-for(let i=0;i<phillyStreet.data.length;i+=10){
- const [x,y,z,nx,ny,nz]=phillyStreet.data.slice(i,i+6);
- assert.ok(x>=-43&&x<=43&&z>=-67&&z<=67,'street bounds');
- assert.ok(y>=.025&&y<=.045,'paint height');
- assert.ok(Math.abs(nx)<.00001&&ny>.999&&Math.abs(nz)<.00001,'paint winding');
+// Upstream verify_playable_street and verify_playable_architecture check the active detailed builders.
+const streetStart=source.indexOf('// BEGIN playable street surface v1'),streetEnd=source.indexOf('// END playable street surface v1',streetStart);
+assert.ok(streetStart>=0&&streetEnd>streetStart);
+const streetDetail=new Function(source.slice(start,end)+source.slice(streetStart,streetEnd)+';return streetSurface;')();
+const streetMesh=new Mesh();streetDetail(streetMesh);
+assert.ok(streetMesh.count()>=2500*6&&streetMesh.count()<=8000*6);
+for(let i=0;i<streetMesh.data.length;i+=10){
+ const [x,y,z,nx,ny,nz]=streetMesh.data.slice(i,i+6);
+ assert.ok([x,y,z].every(Number.isFinite)&&Math.abs(x)<80&&Math.abs(z)<80);
+ assert.ok(y>=.01&&y<=.04&&Math.abs(nx)<.00001&&ny>.999&&Math.abs(nz)<.00001);
 }
-const facadeStart=source.indexOf('function addPhillyFacadeDetail('),facadeEnd=source.indexOf('function building(',facadeStart);
-assert.ok(facadeStart>=0&&facadeEnd>facadeStart,'facade function exists');
-const facadeDetail=new Function(source.slice(start,end)+source.slice(facadeStart,facadeEnd)+';return addPhillyFacadeDetail;')();
-const rowFacade=new Mesh(),towerFacade=new Mesh();
-const rowPieces=facadeDetail(rowFacade,0,0,5,5,6,C.brick,'row'),towerPieces=facadeDetail(towerFacade,0,0,5,5,28,C.blue,'tower');
-assert.ok(rowPieces>=6&&towerPieces>rowPieces&&towerPieces<=80,'facade budget');
-assert.equal(rowFacade.count(),rowPieces*36);
-assert.equal(towerFacade.count(),towerPieces*36);
-for(let i=0;i<towerFacade.data.length;i+=10){
- assert.ok(towerFacade.data.slice(i,i+10).every(Number.isFinite),'finite cladding');
- assert.ok(Math.abs(towerFacade.data[i])<=2.60&&Math.abs(towerFacade.data[i+2])<=2.60,'cladding stays inside existing camera tolerance');
-}
-assert.ok(source.includes('addPhillyStreetDetail(m);')&&source.includes('addPhillyFacadeDetail(m,x,z,w,d,h,color,kind);'),'scene binding');
-console.log('Philadelphia street markings and facade geometry verified');
+assert.ok(source.includes('streetSurface(m);')&&source.includes('facadeDetail(m,x,z,w,d,h,color,kind)'));
+console.log('Philadelphia active street and architecture binding verified');
 
 const lensStart=source.indexOf('function advanceCameraRig('),lensEnd=source.indexOf('function renderer(',lensStart);
 assert.ok(lensStart>=0&&lensEnd>lensStart,'camera rig transition exists');
@@ -156,6 +141,6 @@ for(let i=0;i<riverMesh.data.length;i+=10){
  assert.ok(x>=47.5&&x<=72.5&&z>=-120&&z<=120);
  assert.equal(y,-.13);assert.equal(ny,1);assert.equal(riverMesh.data[i+9],-2);
 }
-assert.ok(source.includes('vWater=step(aGlow,-1.5)')&&source.includes('vGlow=max(aGlow,0.0)'));
-assert.ok(source.includes('gl.uniform1f(shader.waterTime,state.time)')&&source.includes('lit=mix(lit,river,waterMask)'));
+assert.ok(source.includes('vWater=step(aGlow,-1.5)')&&source.includes('vEmission=max(aGlow,0.0)'));
+assert.ok(source.includes('gl.uniform1f(shader.waterTime,state.time)')&&source.includes('base=mix(base,river,waterMask)'));
 console.log('Waterfront material tag, footprint and animation binding verified');

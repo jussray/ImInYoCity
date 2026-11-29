@@ -1,7 +1,7 @@
 name: Philly Game Browser Proof
 on:
   push:
-    branches: [main, fix/3d-webgl-verification-20261126, fix/playable-scene-detail-20261128]
+    branches: [main, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1, fix/playable-scene-detail-20261128]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -24,10 +24,18 @@ jobs:
           python -m playwright install chromium
       - name: Validate standalone web bundle
         run: node scripts/build.mjs
+      - name: Verify playable vehicle, vegetation, character, architecture and street meshes
+        run: |
+          node tests/verify_playable_vehicle.mjs
+          node tests/verify_playable_tree.mjs
+          node tests/verify_playable_character.mjs
+          node tests/verify_playable_architecture.mjs
+          node tests/verify_playable_street.mjs
+          node tests/verify_playable_lighting.mjs
+          node tests/verify_dialogue_lifetime.mjs
+          node tests/verify_mesh_normals.mjs
       - name: Check bounded game simulation after slow frames
         run: node tests/verify_timestep.mjs
-      - name: Verify outward world and avatar mesh normals
-        run: node tests/verify_mesh_normals.mjs
       - name: Real desktop and mobile-view browser interactions
         run: python tests/verify_game.py
       - name: Served service worker freshness and offline boot
