@@ -180,11 +180,19 @@ with sync_playwright() as p:
         page.keyboard.press('f')
         flying=page.evaluate('window.__imInYoCityDebug()')
         assert flying['skyMode'], 'Sky Mode failed'
+        # A software renderer can take longer than 280 ms to produce one frame.
+        # Keep the real input held until actual simulation progress, with a hard
+        # timeout: neither a frozen game nor broken ascent can pass.
         page.keyboard.down('Space')
-        page.wait_for_timeout(280)
-        page.keyboard.up('Space')
-        ascended=page.evaluate('window.__imInYoCityDebug()')
-        assert ascended['y'] > flying['y'], (flying,ascended)
+        try:
+            page.wait_for_function(
+                "({y,frames}) => {const s=window.__imInYoCityDebug(); return s.frames > frames && s.y > y;}",
+                arg={'y': flying['y'], 'frames': flying['frames']}, timeout=10000,
+            )
+            ascended=page.evaluate('window.__imInYoCityDebug()')
+        finally:
+            page.keyboard.up('Space')
+        assert ascended['frames'] > flying['frames'] and ascended['y'] > flying['y'], (flying,ascended)
         page.keyboard.press('j')
         assert page.evaluate('window.__imInYoCityDebug().pulses') >= 1, 'Pulse action failed'
         page.locator('#journalBtn').click()
