@@ -146,7 +146,43 @@ function building(m,x,z,w,d,h,color,kind='regular'){
   if(kind==='shop'){const blade=hash01(x,z)>.5?C.cyan:C.magenta;m.box(x+w/2-.35,2.2,z+d/2+.42,.14,1.9,.62,blade,1.9);m.box(x+w/2-.35,2.2,z+d/2+.42,.2,1.9,.2,C.dark,0);m.box(x,.95,z+d/2+.3,w*.9,.5,.65,C.magenta,.6);m.box(x,1.9,z+d/2+.025,w*.7,.9,.06,C.light,.4);}
   if(kind==='row'){m.box(x,2,z+d/2+.04,1.5,2.5,.06,tint(color,.63));m.box(x,0,z+d/2+.2,1.15,1.95,.2,C.dark);}
 }
-function tree(m,x,z,s=1){m.box(x,0,z,.3,2.7*s,.3,C.brick);m.orb(x,3*s,z,1.7*s,C.tree,0,4,7);m.orb(x+.7*s,3.1*s,z-.35*s,1.1*s,tint(C.tree,1.16),0,4,6);}
+// BEGIN playable street tree v1
+function buildStreetTree(m,x,z,s,variation){
+ const [bark,barkLight,leaf,leafLight,leafTip,leafShade]=[hex('#63483c'),hex('#8d6450'),hex('#234e48'),hex('#36665c'),hex('#527b63'),hex('#1c393d')];
+ const P=a=>[x+a[0]*s,a[1]*s,z+a[2]*s];
+ const tri=(a,b,c,col)=>m.tri(P(a),P(b),P(c),col);
+ const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const unit=a=>{const d=Math.hypot(...a);return a.map(v=>v/d);};
+ // Tapered circular trunk and forked branches, with bark strips along actual surfaces.
+ function limb(a,b,r0,r1,sides){
+  const axis=unit(sub(b,a)),u=unit(cross(axis,Math.abs(axis[1])>.9?[0,0,1]:[0,1,0])),v=cross(u,axis);
+  const ring=(p,r,i)=>p.map((q,k)=>q+r*(u[k]*Math.cos(i*2*Math.PI/sides)+v[k]*Math.sin(i*2*Math.PI/sides)));
+  for(let i=0;i<sides;i++){const p=ring(a,r0,i),q=ring(b,r1,i),r=ring(b,r1,i+1),t=ring(a,r0,i+1),col=i%3===0?barkLight:bark;tri(p,q,r,col);tri(p,r,t,col);}
+ }
+ const lean=variation[0]*.18,top=[lean,3.4,variation[1]*.16];
+ limb([0,.03,0],[lean*.3,1.4,0],.23,.15,8);
+ limb([lean*.3,1.4,0],top,.15,.055,8);
+ // Irregular overlapping foliage volumes: each lobe is real geometry, not a billboard.
+ function crown(center,rx,ry,rz,phase,colors){
+  const segments=8,rings=4;
+  const point=(j,k)=>{const th=j*Math.PI/rings,ph=k*2*Math.PI/segments;const bump=1+.10*Math.sin(3*ph+phase)*Math.sin(th);return [center[0]+rx*Math.sin(th)*Math.cos(ph)*bump,center[1]+ry*Math.cos(th),center[2]+rz*Math.sin(th)*Math.sin(ph)*bump];};
+  for(let j=0;j<rings;j++)for(let k=0;k<segments;k++){
+   const a=point(j,k),b=point(j+1,k),c=point(j+1,k+1),d=point(j,k+1),col=colors[(j+k)%colors.length];
+   if(j>0)tri(a,d,b,col);if(j<rings-1)tri(b,d,c,col);
+  }
+ }
+ for(let i=0;i<5;i++){
+  const a=i*2*Math.PI/5+variation[2]*.35,r=.88+variation[i]*.18;
+  const end=[Math.cos(a)*r,3.02+variation[i]*.26,Math.sin(a)*r];
+  limb([lean*.6,1.95+i*.09,0],end,.078,.025,5);
+  crown([end[0],end[1]+.40,end[2]],.92,.91,1.0,a,[leaf,leafLight,leafShade]);
+ }
+ crown([lean,4.03,top[2]],1.02,1.12,.97,variation[3],[leafLight,leafTip,leaf]);
+ crown([-.38,3.62,.26],.95,.95,.83,variation[4],[leaf,leafTip,leafLight]);
+}
+// END playable street tree v1
+function tree(m,x,z,s=1){const variation=Array.from({length:6},(_,i)=>hash01(x+i*7,z+i*13)*1.6-.8);buildStreetTree(m,x,z,s,variation);}
 function streetlamp(m,x,z){m.plane(x+.84,z,1.7,1.7,.07,tint(C.gold,.42),.22);m.box(x,0,z,.12,4,.12,C.silver);m.box(x+.45,3.85,z,.95,.14,.12,C.silver);m.orb(x+.84,3.68,z,.22,C.gold,1.4,3,6);}
 function cityHall(m){const x=-18,z=-18;cameraSolid(x,z,10,10,22);cameraSolid(x,z,5.5,5.5,26.5);m.plane(x,z,13,13,.15,C.sidewalk);m.box(x,0,z,10,7,10,C.stone);m.box(x,7,z,8,1.1,8,C.gold);m.box(x,8,z,4.7,11,4.5,C.silver);m.box(x,19,z,5.5,2,5.5,C.gold);m.pyramid(x,21,z,4.8,6,C.silver);m.box(x,27,z,.15,4,.15,C.gold,1);m.orb(x,32,z,.65,C.gold,1.6,4,7);
   for(let i=-1;i<=1;i++){m.box(x+i*3,0,z+5.1,.45,6,.45,C.white);m.box(x+i*3,0,z-5.1,.45,6,.45,C.white);} }
