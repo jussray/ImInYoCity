@@ -14,3 +14,23 @@ for(const angle of [null,0,.7,Math.PI]){
  }
 }
 console.log('Outward world and avatar normals verified');
+
+const hs=source.indexOf('function humanoid('),he=source.indexOf('const skyTrail=',hs);
+const {humanoid}=new Function(source.slice(start,end)+source.slice(hs,he)+';return {humanoid};')();
+for(const angle of [0,.7,Math.PI]){
+ const m=new Mesh();
+ assert.equal(typeof m.chamferedBox,'function','rounded near-character geometry must exist');
+ m.chamferedBox(2,1,3,2,2,2,angle,C.stone);
+ assert.ok(m.count()>36&&m.count()<=192,'bounded chamfered mesh budget');
+ for(let i=0;i<m.data.length;i+=10){
+  const [x,y,z,nx,ny,nz]=m.data.slice(i,i+6);
+  assert.ok(m.data.slice(i,i+10).every(Number.isFinite));
+  assert.ok((x-2)*nx+(y-2)*ny+(z-3)*nz>.5,'chamfered normals face outward');
+ }
+ const close=new Mesh(),far=new Mesh();
+ humanoid(close,0,0,0,C.jacket,C.skin,angle,0,1,0);
+ humanoid(far,0,0,0,C.jacket,C.skin,angle,0,.65,0);
+ assert.ok(close.count()>far.count()&&close.count()<=2000,'hero detail and low-cost crowd');
+ assert.equal(far.count(),324,'crowd retains existing geometry budget');
+}
+console.log('Near-character geometry and crowd budget verified');
