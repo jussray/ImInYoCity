@@ -271,15 +271,15 @@ function buildStreetVehicle(m,x,z,paint,yaw=0,scale=1){
  // Cross-sections describe bumper, hood, doors and trunk. Outward winding survives rotation.
  const ring=(z,w,top,bottom)=>[[-w*.83,bottom,z],[w*.83,bottom,z],[w,bottom+.15,z],[w,top-.11,z],[w*.79,top,z],[-w*.79,top,z],[-w,top-.11,z],[-w,bottom+.15,z]];
  const sections=[ring(-1.92,.70,.76,.35),ring(-1.58,.91,.92,.29),ring(-.62,.94,1.02,.29),ring(.72,.94,1.02,.29),ring(1.60,.89,.91,.29),ring(1.92,.70,.76,.35)];
- for(let k=0;k<sections.length-1;k++)for(let j=0;j<8;j++){const n=(j+1)%8;quad(sections[k][j],sections[k+1][j],sections[k+1][n],sections[k][n],j===0?trim:paint);}
+ for(let k=0;k<sections.length-1;k++)for(let j=0;j<8;j++){const n=(j+1)%8;quad(sections[k][j],sections[k][n],sections[k+1][n],sections[k+1][j],j===0?trim:paint);}
  for(const end of [0,sections.length-1]){const r=sections[end],center=[0,.57,r[0][2]];for(let j=0;j<8;j++){const n=(j+1)%8;if(end===0)tri(center,r[n],r[j],paint);else tri(center,r[j],r[n],paint);}}
  // Sloping windscreen and rear glass; roof, side glass and pillars are distinct surfaces.
  const a=[-.77,.98,-.92],b=[.77,.98,-.92],c=[.59,1.54,-.34],d=[-.59,1.54,-.34];
  const e=[-.77,.98,1.10],f=[.77,.98,1.10],g=[.59,1.54,.65],h=[-.59,1.54,.65];
- quad(a,b,c,d,glass);quad(d,c,g,h,paint);quad(f,e,h,g,glass);quad(e,a,d,h,glass);quad(b,f,g,c,glass);
+ quad(d,c,b,a,glass);quad(h,g,c,d,paint);quad(g,h,e,f,glass);quad(h,d,a,e,glass);quad(c,g,f,b,glass);
  for(const side of [-1,1]){
   const p0=[side*.755,1.02,.13],p1=[side*.767,1.02,.21],p2=[side*.603,1.535,.21],p3=[side*.603,1.535,.13];
-  if(side<0)quad(p1,p0,p3,p2,trim);else quad(p0,p1,p2,p3,trim);
+  if(side<0)quad(p0,p1,p2,p3,trim);else quad(p1,p0,p3,p2,trim);
   // Round tires and separate metal hubs. Fixed tessellation keeps mobile geometry bounded.
   for(const axle of [-1.19,1.19]){
    const inner=side*.76,outer=side*1.00,cap=side*1.008;
@@ -287,8 +287,8 @@ function buildStreetVehicle(m,x,z,paint,yaw=0,scale=1){
    for(let j=0;j<10;j++){
     const a=circle(inner,.34,j),b=circle(inner,.34,j+1),c=circle(outer,.34,j+1),d=circle(outer,.34,j);
     const i=circle(cap,.19,j),k=circle(cap,.19,j+1),o=circle(cap,.34,j),n=circle(cap,.34,j+1),hub=[cap,.34,axle];
-    if(side>0){quad(a,b,c,d,rubber);quad(o,i,k,n,rubber);tri(hub,i,k,metal);}
-    else {quad(d,c,b,a,rubber);quad(n,k,i,o,rubber);tri(hub,k,i,metal);}
+    if(side>0){quad(a,b,c,d,rubber);quad(n,k,i,o,rubber);tri(hub,i,k,metal);}
+    else {quad(d,c,b,a,rubber);quad(o,i,k,n,rubber);tri(hub,k,i,metal);}
    }
   }
  }
