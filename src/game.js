@@ -259,12 +259,42 @@ const keys=new Set();
 const state={cinema:false,started:false,paused:false,stage:0,droneCount:0,pulses:0,audio:false,webgl:false,frame:0,zone:'CENTER CITY',time:0,noticeUntil:0};
 let cameraYaw=0,cameraPitch=.28,lookX=0,lookY=0,lookPointer=null,lookOverrideUntil=0,gl,staticArray,staticBuffer,dynamicBuffer,shader,viewProj,camPos=null,renderDt=1/60,audio=null,musicHandle=null,lastFrame=performance.now(),pulseAt=-100,ctx2d=null;
 const fallbackBuildings=[];const streetPoints=[];
+function sceneContactShadow(x,y,z,surface,active){
+ const height=Math.max(0,y-surface);
+ return [x,surface,z,active?Math.max(0,1-height/3):0];
+}
 function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
 function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,powerPreference:'high-performance'}) || canvas.getContext('experimental-webgl');if(!gl)throw Error('WebGL unavailable');
- const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;uniform vec3 uCamera;varying vec3 vColor;varying float vFog;void main(){gl_Position=uVP*vec4(aPos,1.0);vec3 L=normalize(vec3(-.48,.8,.55));float sun=max(dot(normalize(aNormal),L),0.0);float light=.46+sun*.42;vColor=aColor*(light+aGlow*.79);float d=distance(aPos,uCamera);vFog=clamp((d-14.0)/130.0,0.0,.9);}`;
- const fs=`precision mediump float;varying vec3 vColor;varying float vFog;void main(){vec3 fog=vec3(.17,.11,.34);gl_FragColor=vec4(mix(vColor,fog,vFog),1.0);}`;
+ const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;varying vec3 vPos,vNormal,vColor;varying float vGlow;void main(){gl_Position=uVP*vec4(aPos,1.0);vPos=aPos;vNormal=aNormal;vColor=aColor;vGlow=aGlow;}`;
+ const fs=`precision mediump float;
+ varying vec3 vPos,vNormal,vColor;varying float vGlow;
+ uniform vec3 uCamera;uniform float uStaticScene;uniform vec4 uContactShadow;
+ void main(){
+  vec3 n=vNormal/max(length(vNormal),.001),L=normalize(vec3(-.48,.8,.55));
+  vec3 V=(uCamera-vPos)/max(length(uCamera-vPos),.001);
+  vec3 H=(L+V)/max(length(L+V),.001);
+  float sun=max(dot(n,L),0.0),rim=pow(max(dot(n,vec3(.22,.3,-.85)),0.0),2.0);
+  vec3 lit=vColor*(.42+sun*.52+vGlow*.79)+vec3(.05,.06,.12)*rim;
+  float nonGlow=1.0-smoothstep(.15,.55,vGlow);
+  float roadMask=uStaticScene*smoothstep(.72,.98,n.y)*(1.0-smoothstep(.10,.32,abs(vPos.y)))*nonGlow;
+  float puddle=smoothstep(.47,.73,.50+.20*sin(vPos.x*.72+sin(vPos.z*.51))+.18*sin(vPos.z*.57-vPos.x*.31));
+  float laneX=abs(mod(vPos.x+6.0,12.0)-6.0),laneZ=abs(mod(vPos.z+6.0,12.0)-6.0);
+  roadMask*=1.0-smoothstep(1.3,2.0,min(laneX,laneZ));
+  float gold=pow(.5+.5*cos(vPos.z*.68),5.0),neon=pow(.5+.5*sin(vPos.x*.54+vPos.z*.18),7.0);
+  float fresnel=pow(1.0-max(dot(n,V),0.0),3.0);
+  vec3 wet=lit*.68+(vec3(.38,.20,.055)*gold+vec3(.18,.12,.38)*neon)*(.15+.40*puddle)*(.55+.45*fresnel);
+  lit=mix(lit,wet,roadMask*.68);
+  float cloth= (1.0-uStaticScene)*nonGlow;
+  lit+=vec3(.10,.12,.20)*pow(max(dot(n,H),0.0),18.0)*cloth*.32;
+  vec2 delta=(vPos.xz-uContactShadow.xz)/vec2(.83,.62);
+  float contact=uStaticScene*uContactShadow.w*(1.0-smoothstep(.1,1.0,dot(delta,delta)))*smoothstep(.72,.97,n.y)*(1.0-smoothstep(.10,.42,abs(vPos.y-uContactShadow.y)))*nonGlow;
+  lit*=1.0-contact*0.42;
+  float fog=smoothstep(14.0,144.0,distance(vPos,uCamera))*.87;
+  vec3 atmosphere=mix(vec3(.13,.09,.24),vec3(.17,.13,.31),clamp(vPos.y/36.0,0.0,1.0));
+  gl_FragColor=vec4(mix(lit,atmosphere,fog*(1.0-.45*smoothstep(.5,1.2,vGlow))),1.0);
+ }`;
  const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,vs));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera')};
+ shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera'),staticScene:gl.getUniformLocation(p,'uStaticScene'),contactShadow:gl.getUniformLocation(p,'uContactShadow')};
  staticArray=makeCity();staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);gl.bufferData(gl.ARRAY_BUFFER,staticArray,gl.STATIC_DRAW);dynamicBuffer=gl.createBuffer();
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);state.webgl=true;
 }
@@ -399,8 +429,8 @@ function renderer(){if(!state.webgl){if(ctx2d)fallbackRenderer();return;}
  viewProj=multiply(perspective(deg(67),width/height,.1,260),lookAt(camPos,aim));
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.useProgram(shader.p);gl.uniformMatrix4fv(shader.vp,false,viewProj);gl.uniform3fv(shader.camera,camPos);
- bind(staticBuffer);gl.drawArrays(gl.TRIANGLES,0,staticArray.length/10);
- const dynamic=dynamicGeometry();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,dynamic,gl.DYNAMIC_DRAW);bind(dynamicBuffer);gl.drawArrays(gl.TRIANGLES,0,dynamic.length/10);
+ gl.uniform4fv(shader.contactShadow,sceneContactShadow(player.x,player.y,player.z,groundAt(player.x,player.z,player.y),state.started));gl.uniform1f(shader.staticScene,1);bind(staticBuffer);gl.drawArrays(gl.TRIANGLES,0,staticArray.length/10);
+ gl.uniform1f(shader.staticScene,0);const dynamic=dynamicGeometry();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,dynamic,gl.DYNAMIC_DRAW);bind(dynamicBuffer);gl.drawArrays(gl.TRIANGLES,0,dynamic.length/10);
 }
 const NOVA_INTRO="Yo, finally. You in the city. Philly been move different lately — new tech, new players, and someone's tryna take control. You ready to run it with me?";
 let dialogueTimer=0;
