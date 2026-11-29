@@ -293,8 +293,41 @@ function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premul
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);state.webgl=true;
 }
 function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);for(const [loc,count,offset] of [[shader.pos,3,0],[shader.normal,3,3],[shader.color,3,6],[shader.glow,1,9]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,count,gl.FLOAT,false,40,offset*4);}}
-function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){const swing=Math.sin(walk*8)*.32*gait;const co=Math.cos(angle),si=Math.sin(angle);function bx(dx,yy,dz,w,h,d,c,glow=0){const a=dx*scale,b=dz*scale;m.rotatedBox(x+co*a-si*b,y+yy,z+si*a+co*b,w*scale,h*scale,d*scale,angle,c,glow);}
- bx(0,1.05*scale,0,.82,1.2,.5,shirt);bx(0,2.35*scale,0,.53,.5,.52,skin);bx(0,2.76*scale,-.03,.55,.2,.55,C.dark);bx(-.63,.96*scale+swing*.2,0,.25,.97,.32,shirt);bx(.63,.96*scale-swing*.2,0,.25,.97,.32,shirt);bx(-.23,0,swing*.28,.28,1,.34,C.dark);bx(.23,0,-swing*.28,.28,1,.34,C.dark);bx(-.23,-.04,swing*.3-.12,.36,.2,.5,C.white);bx(.23,-.04,-swing*.3-.12,.36,.2,.5,C.white);
+function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){
+ const co=Math.cos(angle),si=Math.sin(angle),phase=walk*8,near=scale>=.8,segments=near?8:6,rings=near?4:3;
+ const point=(a,b,c)=>[x+(co*a-si*c)*scale,y+b*scale,z+(si*a+co*c)*scale];
+ // Original rounded, anisotropic volumes with smooth outward normals.
+ function shell(cx,cy,cz,rx,ry,rz,col,slope=0,detail=segments,rows=rings){
+  const cs=Math.cos(slope),sn=Math.sin(slope),grid=[];
+  for(let j=0;j<=rows;j++){const th=j*Math.PI/rows,row=[];for(let k=0;k<detail;k++){
+   const ph=k*2*Math.PI/detail,u=Math.sin(th)*Math.cos(ph),v=Math.cos(th),w=Math.sin(th)*Math.sin(ph);
+   const a=rx*u,b=ry*v,c=rz*w;const n=V.norm([u/rx,v/ry,w/rz]),ny=n[1]*cs-n[2]*sn,nz=n[1]*sn+n[2]*cs;
+   row.push([...point(cx+a,cy+b*cs-c*sn,cz+b*sn+c*cs),co*n[0]-si*nz,ny,si*n[0]+co*nz,...col,0]);}grid.push(row);}
+  const emit=(a,b,c)=>m.data.push(...a,...b,...c);
+  for(let j=0;j<rows;j++)for(let k=0;k<detail;k++){const n=(k+1)%detail,a=grid[j][k],b=grid[j+1][k],c=grid[j+1][n],d=grid[j][n];if(j>0)emit(a,d,b);if(j<rows-1)emit(b,d,c);}
+ }
+ // A joint-to-joint limb, with separate knee/elbow articulation.
+ function limb(a,b,rx,rz,col){const dy=b[1]-a[1],dz=b[2]-a[2];shell(a[0],(a[1]+b[1])/2,(a[2]+b[2])/2,rx,Math.hypot(dy,dz)/2+.035,rz,col,Math.atan2(dz,dy),6,3);}
+ const bounce=Math.abs(Math.sin(phase))*.035*gait;
+ shell(0,1.73+bounce,0,.46,.65,.29,shirt); // shoulders and jacket
+ shell(0,1.15+bounce,0,.36,.27,.25,tint(shirt,.78),0,6,3);
+ shell(0,2.27+bounce,0,.13,.19,.12,skin,0,6,3);
+ shell(0,2.59+bounce,0,.255,.30,.25,skin);
+ shell(0,2.81+bounce,.025,.265,.15,.25,C.dark,0,6,3);
+ if(near){
+  shell(0,2.57+bounce,-.244,.048,.067,.05,skin,0,6,3);
+  for(const side of [-1,1]){shell(side*.105,2.64+bounce,-.23,.036,.022,.025,C.dark,0,6,3);shell(side*.25,2.57+bounce,.01,.048,.07,.055,skin,0,6,3);}
+ }
+ for(const side of [-1,1]){
+  const a=Math.sin(phase)*side*gait, lift=Math.max(0,a)*.19;
+  const hip=[side*.22,1.12+bounce,0],knee=[side*.22,.62+lift*.6,a*.26],ankle=[side*.22,.17+lift,a*.42];
+  limb(hip,knee,.15,.16,C.dark);limb(knee,ankle,.125,.14,tint(C.dark,1.15));
+  shell(side*.22,.115+lift,a*.42-.075,.175,.13,.255,C.white,0,6,3);
+  const shoulder=[side*.48,2.04+bounce,0],elbow=[side*.53,1.57+bounce,-a*.19],hand=[side*.56,1.11+bounce,-a*.34-.045];
+  shell(shoulder[0],shoulder[1],0,.19,.19,.19,shirt,0,6,3);
+  limb(shoulder,elbow,.145,.15,shirt);limb(elbow,hand,.12,.13,tint(shirt,.90));
+  shell(hand[0],hand[1]-.065,hand[2],.105,.12,.10,skin,0,6,3);
+ }
 }
 const skyTrail=[];
 // BEGIN playable street vehicle v1: original mesh, no sprites or art changes.
