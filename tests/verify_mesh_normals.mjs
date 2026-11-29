@@ -145,3 +145,17 @@ assert.equal(advance(null,air,.1).fov,74);
 assert.equal(advance(ground,air,0).dist,ground.dist);
 assert.ok(source.includes('camPos=visibleCamera(aim,smoothed)')&&source.includes('perspective(deg(cameraRigState.fov)'));
 console.log('Smooth frame-rate independent camera transitions verified');
+
+const waterStart=source.indexOf('function addPhillyWater('),waterEnd=source.indexOf('function makeCity(',waterStart);
+assert.ok(waterStart>=0&&waterEnd>waterStart,'water mesh function exists');
+const water=new Function(source.slice(start,end)+source.slice(waterStart,waterEnd)+';return addPhillyWater;')();
+const riverMesh=new Mesh();water(riverMesh);
+assert.equal(riverMesh.count(),6);
+for(let i=0;i<riverMesh.data.length;i+=10){
+ const [x,y,z,nx,ny,nz]=riverMesh.data.slice(i,i+6);
+ assert.ok(x>=47.5&&x<=72.5&&z>=-120&&z<=120);
+ assert.equal(y,-.13);assert.equal(ny,1);assert.equal(riverMesh.data[i+9],-2);
+}
+assert.ok(source.includes('vWater=step(aGlow,-1.5)')&&source.includes('vGlow=max(aGlow,0.0)'));
+assert.ok(source.includes('gl.uniform1f(shader.waterTime,state.time)')&&source.includes('lit=mix(lit,river,waterMask)'));
+console.log('Waterfront material tag, footprint and animation binding verified');
