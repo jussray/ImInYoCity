@@ -143,6 +143,23 @@ function cameraGoal(aim,dist,rise){
  cameraOrbitOffset=bestOffset;
  return goal;
 }
+function addPhillyFacadeDetail(m,x,z,w,d,h,color,kind){
+ // Shallow cladding fits the existing camera clearance margin.
+ let pieces=0;
+ const trim=(xx,yy,zz,ww,hh,dd,c,g=0)=>{m.box(xx,yy,zz,ww,hh,dd,c,g);pieces++};
+ const accent=tint(color,1.28),shadow=tint(color,.58);
+ for(const side of [-1,1]){
+  const zz=z+side*(d/2+.04),xx=x+side*(w/2+.04);
+  trim(x,.25,zz,w*.92,.16,.055,shadow);
+  trim(xx,.25,z,.055,.16,d*.92,shadow);
+  for(let level=2.65;level<h-.45;level+=2.25){
+   trim(x,level,zz,w*.92,.07,.055,accent);
+   trim(xx,level,z,.055,.07,d*.92,accent);
+  }
+  if(kind==='row'||kind==='shop')for(const s of [-1,1])trim(x+s*w*.31,.32,zz,.08,1.85,.055,accent);
+ }
+ return pieces;
+}
 function building(m,x,z,w,d,h,color,kind='regular'){
   cameraSolid(x,z,w,d,h);
   m.box(x,0.12,z,w,h,d,color);
@@ -157,6 +174,7 @@ function building(m,x,z,w,d,h,color,kind='regular'){
   }
   if(kind==='shop'){const blade=hash01(x,z)>.5?C.cyan:C.magenta;m.box(x+w/2-.35,2.2,z+d/2+.42,.14,1.9,.62,blade,1.9);m.box(x+w/2-.35,2.2,z+d/2+.42,.2,1.9,.2,C.dark,0);m.box(x,.95,z+d/2+.3,w*.9,.5,.65,C.magenta,.6);m.box(x,1.9,z+d/2+.025,w*.7,.9,.06,C.light,.4);}
   if(kind==='row'){m.box(x,2,z+d/2+.04,1.5,2.5,.06,tint(color,.63));m.box(x,0,z+d/2+.2,1.15,1.95,.2,C.dark);}
+  addPhillyFacadeDetail(m,x,z,w,d,h,color,kind);
 }
 function tree(m,x,z,s=1){m.box(x,0,z,.3,2.7*s,.3,C.brick);m.orb(x,3*s,z,1.7*s,C.tree,0,4,7);m.orb(x+.7*s,3.1*s,z-.35*s,1.1*s,tint(C.tree,1.16),0,4,6);}
 function streetlamp(m,x,z){m.plane(x+.84,z,1.7,1.7,.07,tint(C.gold,.42),.22);m.box(x,0,z,.12,4,.12,C.silver);m.box(x+.45,3.85,z,.95,.14,.12,C.silver);m.orb(x+.84,3.68,z,.22,C.gold,1.4,3,6);}
@@ -216,6 +234,21 @@ function artMuseum(m){
   m.box(x,.56,z+9.0,17,.28,1.5,C.stone);
   m.box(x,0,z+11.2,24,.12,3,C.sidewalk);
 }
+function addPhillyStreetDetail(m){
+ // Paint only the existing downtown road grid; no collision or random-seed changes.
+ let pieces=0;
+ const paint=(x,z,w,d,c)=>{m.plane(x,z,w,d,.039,c,.12);pieces++};
+ for(let x=-24;x<=24;x+=12)for(let z=-60;z<=60;z+=12){
+  for(let stripe=-2;stripe<=2;stripe++){
+   paint(x+stripe*.48,z-2.12,.25,.48,C.white);
+   paint(x+stripe*.48,z+2.12,.25,.48,C.white);
+  }
+ }
+ for(let x=-36;x<=36;x+=12)for(let z=-54;z<=54;z+=12){
+  paint(x-.045,z,.045,2.1,C.lane);paint(x+.045,z,.045,2.1,C.lane);
+ }
+ return pieces;
+}
 function makeCity(){const m=new Mesh();
   m.plane(0,0,240,240,-.22,C.grass);m.plane(60,0,25,240,-.13,C.water,.15);
   for(let i=-6;i<=6;i++){const p=i*12;m.box(p,-.1,0,3,.11,170,C.asphalt);m.box(0,-.095,p,172,.11,3,C.asphalt);for(let k=-7;k<=7;k++){const z=k*12+4;m.plane(p,z,.08,3,.02,C.lane,.3);const x=k*12+4;m.plane(x,p,3,.08,.025,C.lane,.3);}}
@@ -234,6 +267,7 @@ function makeCity(){const m=new Mesh();
   }
   for(let i=-6;i<=6;i++)for(let k=0;k<9;k++){const p=i*12,q=-56+k*14+hash01(i,k)*6,c=[C.magenta,C.cyan,C.gold][(i+k+60)%3],o=(hash01(k,i)-.5)*1.6;
     m.plane(p+o,q,.22,2.6+hash01(i+9,k)*2,.03,tint(c,.55),.55);m.plane(q,p+o,2.6+hash01(k+9,i)*2,.22,.035,tint(c,.55),.55);}
+  addPhillyStreetDetail(m);
   cityHall(m);market(m);park(m);bridge(m);chinatownGate(m);artMuseum(m);
   // Waterfront promenade, street murals, neon market district and the skyline beacon.
   m.box(45,-.02,0,2,.15,160,C.sidewalk);for(let z=-65;z<65;z+=11){streetlamp(m,44,z);m.box(45,.17,z,1,.55,1,C.dark);}
