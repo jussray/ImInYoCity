@@ -15,7 +15,7 @@ const api=async path=>{const r=await fetch('https://api.github.com/repos/'+repo+
 const clean=s=>String(s??'').replace(/[\r\n|]/g,' ').slice(0,180);
 const report=['# Game build awareness','', '| Branch | Exact head | State | Run |','| --- | --- | --- | --- |'];
 const details=[];
-for(const branch of ["main","feat/playable-vehicle-mesh-v1"]){
+for(const branch of ["main","feat/active-villain-combat-v1","feat/playable-vehicle-mesh-v1"]){
  const ref=await api('git/ref/heads/'+branch);
  if(!ref){report.push('| '+branch+' | — | missing branch | No ref |');continue;}
  const head=ref.object.sha;
