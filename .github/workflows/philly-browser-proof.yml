@@ -24,12 +24,13 @@ jobs:
           python -m playwright install chromium
       - name: Validate standalone web bundle
         run: node scripts/build.mjs
-      - name: Verify playable vehicle, vegetation, character and architecture meshes
+      - name: Verify playable vehicle, vegetation, character, architecture and street meshes
         run: |
           node tests/verify_playable_vehicle.mjs
           node tests/verify_playable_tree.mjs
           node tests/verify_playable_character.mjs
           node tests/verify_playable_architecture.mjs
+          node tests/verify_playable_street.mjs
       - name: Check bounded game simulation after slow frames
         run: node tests/verify_timestep.mjs
       - name: Real desktop and mobile-view browser interactions

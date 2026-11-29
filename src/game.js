@@ -277,13 +277,49 @@ function artMuseum(m){
   m.box(x,.56,z+9.0,17,.28,1.5,C.stone);
   m.box(x,0,z+11.2,24,.12,3,C.sidewalk);
 }
+// BEGIN playable street surface v1: original geometric paint, repairs and sidewalk joints.
+function streetSurface(m){
+ const asphalt=tint(C.asphalt,1.26),patch=tint(C.asphalt,.82),concrete=tint(C.sidewalk,1.23),joint=tint(C.sidewalk,.60),paint=tint(C.white,.67);
+ // Each lane is three units wide; all overlays stay on the existing ground plane.
+ for(let i=-6;i<=6;i++){
+  const p=i*12;
+  for(let k=-6;k<6;k++){
+   const q=k*12+6;
+   for(const axis of [0,1]){
+    const plane=(u,v,ww,dd,y,col,glow=0)=>axis===0?m.plane(p+u,q+v,ww,dd,y,col,glow):m.plane(q+v,p+u,dd,ww,y,col,glow);
+    const noise=hash01(i*2+axis,k),off=(noise-.5)*1.6;
+    plane(off,noise-.5,.46+noise*.32,1.1+noise*1.6,.017,noise>.5?asphalt:patch);
+    // Concrete gutter strips and their expansion joints do not alter collision.
+    for(const side of [-1,1]){
+     plane(side*1.42,0,.12,8.6,.018,concrete);
+     for(const v of [-3.5,0,3.5])plane(side*1.42,v,.13,.045,.021,joint);
+    }
+    // Crosswalks before the intersection, with original restrained night paint.
+    if((i+k+24)%3===0)for(const side of [-1,1])for(let j=-2;j<=2;j++)plane(j*.48,side*3.95,.28,.48,.028,paint,.06);
+   }
+  }
+ }
+}
+function sidewalkJoints(m,x,z){
+ const shade=tint(C.sidewalk,.72);
+ for(const side of [-1,1]){
+  for(const u of [-2,0,2]){
+   m.plane(x+u,z+side*3.9,.036,.65,.052,shade);
+   m.plane(x+side*3.9,z+u,.65,.036,.052,shade);
+  }
+  m.plane(x,z+side*4.19,8.1,.12,.054,tint(C.sidewalk,1.16));
+  m.plane(x+side*4.19,z,.12,8.1,.054,tint(C.sidewalk,1.16));
+ }
+}
+// END playable street surface v1
 function makeCity(){const m=new Mesh();
   m.plane(0,0,240,240,-.22,C.grass);m.plane(60,0,25,240,-.13,C.water,.15);
   for(let i=-6;i<=6;i++){const p=i*12;m.box(p,-.1,0,3,.11,170,C.asphalt);m.box(0,-.095,p,172,.11,3,C.asphalt);for(let k=-7;k<=7;k++){const z=k*12+4;m.plane(p,z,.08,3,.02,C.lane,.3);const x=k*12+4;m.plane(x,p,3,.08,.025,C.lane,.3);}}
+  streetSurface(m);
   for(let i=-6;i<=5;i++)for(let j=-6;j<=5;j++){
     const x=i*12+6,z=j*12+6;
     if(x>45 || (x>-13&&x<5&&z>-2&&z<18) || (x>-25&&x<-10&&z>-25&&z<-11) || (x>9&&x<24&&z>-23&&z<-9) || (x>22&&x<37&&z>-35&&z<-20) || (x>-30&&x<-6&&z>-66&&z<-42))continue;
-    m.plane(x,z,8.6,8.6,.05,C.sidewalk);
+    m.plane(x,z,8.6,8.6,.05,C.sidewalk);sidewalkJoints(m,x,z);
     if((i+j)%5===0){tree(m,x-2.6,z-2.7,.65);streetlamp(m,x+3.1,z+3.1);}
     const district=z>21?'row':(z<-22?'tower':'regular');
     const color=[C.blue,C.violet,C.brick,C.tan,C.dark][Math.floor(rnd()*5)];
