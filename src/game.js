@@ -291,6 +291,7 @@ const controls={x:0,y:0,sprint:false,look:false,basisYaw:null};
 let resetPointerInputs=()=>{}; // installed by setupInput; releases mobile controls on pause/background
 const keys=new Set();
 const state={cinema:false,started:false,paused:false,stage:0,droneCount:0,pulses:0,audio:false,webgl:false,frame:0,zone:'CENTER CITY',time:0,noticeUntil:0};
+let cameraRigState=null;
 let cameraYaw=0,cameraPitch=.28,lookX=0,lookY=0,lookPointer=null,lookOverrideUntil=0,gl,staticArray,staticBuffer,dynamicBuffer,shader,viewProj,camPos=null,renderDt=1/60,audio=null,musicHandle=null,lastFrame=performance.now(),pulseAt=-100,ctx2d=null;
 const fallbackBuildings=[];const streetPoints=[];
 function sceneContactShadow(x,y,z,surface,active){
@@ -494,17 +495,24 @@ function fallbackRenderer(){const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.m
   if(player.sky){ctx.strokeStyle='#a3eafb';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y-r,28+Math.sin(state.time*3)*5,0,PI*2);ctx.stroke();}
   if(state.time-pulseAt<.7){ctx.strokeStyle='#85ffff';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(p.x,p.y,Math.max(3,(state.time-pulseAt)*300),Math.max(2,(state.time-pulseAt)*80),0,0,2*PI);ctx.stroke();}
 }
+function advanceCameraRig(previous,target,dt){
+ if(!previous)return {...target};
+ const alpha=1-Math.exp(-Math.max(0,dt)*7);
+ return {dist:lerp(previous.dist,target.dist,alpha),rise:lerp(previous.rise,target.rise,alpha),aim:lerp(previous.aim,target.aim,alpha),fov:lerp(previous.fov,target.fov,alpha)};
+}
 function renderer(){if(!state.webgl){if(ctx2d)fallbackRenderer();return;}
 
  const width=Math.max(1,Math.floor(innerWidth*Math.min(devicePixelRatio||1,1.7))),height=Math.max(1,Math.floor(innerHeight*Math.min(devicePixelRatio||1,1.7)));
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;gl.viewport(0,0,width,height);}
- const dist=state.cinema?CAMERA_RIG.cinemaDist:player.sky?CAMERA_RIG.skyDist:CAMERA_RIG.walkDist;const rise=state.cinema?CAMERA_RIG.cinemaRise:player.sky?CAMERA_RIG.skyRise:CAMERA_RIG.walkRise;
- const aim=[player.x,player.y+(state.cinema?CAMERA_RIG.cinemaAim:player.sky?CAMERA_RIG.skyAim:CAMERA_RIG.walkAim),player.z];
+ const targetRig={dist:state.cinema?CAMERA_RIG.cinemaDist:player.sky?CAMERA_RIG.skyDist:CAMERA_RIG.walkDist,rise:state.cinema?CAMERA_RIG.cinemaRise:player.sky?CAMERA_RIG.skyRise:CAMERA_RIG.walkRise,aim:state.cinema?CAMERA_RIG.cinemaAim:player.sky?CAMERA_RIG.skyAim:CAMERA_RIG.walkAim,fov:state.cinema?60:player.sky?74:67};
+ cameraRigState=advanceCameraRig(cameraRigState,targetRig,renderDt);
+ const {dist,rise}=cameraRigState;
+ const aim=[player.x,player.y+cameraRigState.aim,player.z];
  let desired;if(state.cinema){const y0=cameraYaw,p0=cameraPitch;cameraYaw=y0+Math.sin(state.time*.18)*.55;cameraPitch=CAMERA_RIG.cinemaPitch;desired=cameraGoal(aim,dist,rise);cameraYaw=y0;cameraPitch=p0;}else desired=cameraGoal(aim,dist,rise);
  const follow=1-Math.exp(-renderDt*10);
  const smoothed=camPos===null?desired.slice():camPos.map((n,i)=>lerp(n,desired[i],follow));
  camPos=visibleCamera(aim,smoothed);
- viewProj=multiply(perspective(deg(67),width/height,.1,260),lookAt(camPos,aim));
+ viewProj=multiply(perspective(deg(cameraRigState.fov),width/height,.1,260),lookAt(camPos,aim));
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.useProgram(shader.p);gl.uniformMatrix4fv(shader.vp,false,viewProj);gl.uniform3fv(shader.camera,camPos);
  gl.uniform4fv(shader.contactShadow,sceneContactShadow(player.x,player.y,player.z,groundAt(player.x,player.z,player.y),state.started));gl.uniform1f(shader.staticScene,1);bind(staticBuffer);gl.drawArrays(gl.TRIANGLES,0,staticArray.length/10);
@@ -534,7 +542,7 @@ function jump(){if(!state.started||state.paused)return;if(player.sky){player.y=c
 function pulse(){if(!state.started||state.paused)return;if(state.time-pulseAt<.72)return;pulseAt=state.time;state.pulses++;sound(200,.30,'sawtooth',.07);if(state.stage===3){let hit=false;for(const d of drones){if(!d.disabled&&Math.hypot(player.x-d.x,player.z-d.z,player.y+1-d.y)<21){d.disabled=true;state.droneCount++;hit=true;break;}}if(hit){toast(`SIGNAL DRONE DISABLED • ${state.droneCount}/3`);if(state.droneCount===3)stageUp();}else toast('Move closer to a glowing drone.');}else toast('ENERGY PULSE');}
 // Cinema View: film-still framing from the storyboard; HUD off, letterbox on, low hero camera.
 function setCinema(on){if(on&&!state.started)return;state.cinema=on;document.body.classList.toggle('cinema',on);$('letterboxTop').classList.toggle('hidden',!on);$('letterboxBottom').classList.toggle('hidden',!on);if(!on)measureHud();}
-function reset(){closeDialogue();setCinema(false);player.x=-4;player.y=0;player.z=8.2;player.vy=0;player.heading=0;player.sky=false;player.energy=100;player.rep=0;player.walk=0;player.gait=0;state.stage=0;state.droneCount=0;state.pulses=0;cameraYaw=0;cameraPitch=.28;lookPointer=null;lookOverrideUntil=0;camPos=null;cameraOrbitOffset=0;controls.x=controls.y=0;controls.sprint=false;controls.basisYaw=null;pulseAt=-100;drones.forEach(d=>d.disabled=false);$('skyButton').textContent='FLY';updateRep();$('actLabel').textContent=missions[0].act;$('missionTitle').textContent=missions[0].title;$('missionHelp').textContent=missions[0].help;updateJournal();if(state.started)measureHud();}
+function reset(){closeDialogue();setCinema(false);player.x=-4;player.y=0;player.z=8.2;player.vy=0;player.heading=0;player.sky=false;player.energy=100;player.rep=0;player.walk=0;player.gait=0;state.stage=0;state.droneCount=0;state.pulses=0;cameraYaw=0;cameraPitch=.28;lookPointer=null;lookOverrideUntil=0;camPos=null;cameraRigState=null;cameraOrbitOffset=0;controls.x=controls.y=0;controls.sprint=false;controls.basisYaw=null;pulseAt=-100;drones.forEach(d=>d.disabled=false);$('skyButton').textContent='FLY';updateRep();$('actLabel').textContent=missions[0].act;$('missionTitle').textContent=missions[0].title;$('missionHelp').textContent=missions[0].help;updateJournal();if(state.started)measureHud();}
 function updateJournal(){$('missionList').innerHTML=missions.slice(0,4).map((m,i)=>`<div class="mission-row ${i<state.stage?'done':''}"><b>${i<state.stage?'✓':i===state.stage?'◆':'○'} 0${i+1}</b><div><strong>${m.title}</strong><small>${m.help}</small></div></div>`).join('');}
 function openJournal(){if(!state.started)return;$('journal').classList.remove('hidden');state.paused=true;}
 function closeJournal(){$('journal').classList.add('hidden');state.paused=false;}
