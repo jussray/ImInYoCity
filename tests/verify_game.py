@@ -181,8 +181,12 @@ with sync_playwright() as p:
         flying=page.evaluate('window.__imInYoCityDebug()')
         assert flying['skyMode'], 'Sky Mode failed'
         page.keyboard.down('Space')
-        page.wait_for_timeout(280)
-        page.keyboard.up('Space')
+        try:
+            # Software WebGL can spend longer than 280 ms in a single frame.
+            # Keep real input held until the simulation actually advances.
+            page.wait_for_function('baseline => { const d=window.__imInYoCityDebug(); return d.frames > baseline.frames && d.y > baseline.y; }', arg=flying, timeout=15000)
+        finally:
+            page.keyboard.up('Space')
         ascended=page.evaluate('window.__imInYoCityDebug()')
         assert ascended['y'] > flying['y'], (flying,ascended)
         page.keyboard.press('j')
