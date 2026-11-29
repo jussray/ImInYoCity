@@ -249,8 +249,12 @@ function addPhillyStreetDetail(m){
  }
  return pieces;
 }
+function addPhillyWater(m){
+ // Preserve the authored Delaware-inspired river footprint; tag its material explicitly.
+ m.plane(60,0,25,240,-.13,C.water,-2);
+}
 function makeCity(){const m=new Mesh();
-  m.plane(0,0,240,240,-.22,C.grass);m.plane(60,0,25,240,-.13,C.water,.15);
+  m.plane(0,0,240,240,-.22,C.grass);addPhillyWater(m);
   for(let i=-6;i<=6;i++){const p=i*12;m.box(p,-.1,0,3,.11,170,C.asphalt);m.box(0,-.095,p,172,.11,3,C.asphalt);for(let k=-7;k<=7;k++){const z=k*12+4;m.plane(p,z,.08,3,.02,C.lane,.3);const x=k*12+4;m.plane(x,p,3,.08,.025,C.lane,.3);}}
   for(let i=-6;i<=5;i++)for(let j=-6;j<=5;j++){
     const x=i*12+6,z=j*12+6;
@@ -300,10 +304,10 @@ function sceneContactShadow(x,y,z,surface,active){
 }
 function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
 function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,powerPreference:'high-performance'}) || canvas.getContext('experimental-webgl');if(!gl)throw Error('WebGL unavailable');
- const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;varying vec3 vPos,vNormal,vColor;varying float vGlow;void main(){gl_Position=uVP*vec4(aPos,1.0);vPos=aPos;vNormal=aNormal;vColor=aColor;vGlow=aGlow;}`;
+ const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;varying vec3 vPos,vNormal,vColor;varying float vGlow;varying mediump float vWater;void main(){gl_Position=uVP*vec4(aPos,1.0);vPos=aPos;vNormal=aNormal;vColor=aColor;vGlow=max(aGlow,0.0);vWater=step(aGlow,-1.5);}`;
  const fs=`precision mediump float;
- varying vec3 vPos,vNormal,vColor;varying float vGlow;
- uniform vec3 uCamera;uniform float uStaticScene;uniform vec4 uContactShadow;
+ varying vec3 vPos,vNormal,vColor;varying float vGlow;varying mediump float vWater;
+ uniform vec3 uCamera;uniform float uStaticScene;uniform vec4 uContactShadow;uniform float uWaterTime;
  void main(){
   vec3 n=vNormal/max(length(vNormal),.001),L=normalize(vec3(-.48,.8,.55));
   vec3 V=(uCamera-vPos)/max(length(uCamera-vPos),.001);
@@ -319,6 +323,15 @@ function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premul
   float fresnel=pow(1.0-max(dot(n,V),0.0),3.0);
   vec3 wet=lit*.68+(vec3(.38,.20,.055)*gold+vec3(.18,.12,.38)*neon)*(.15+.40*puddle)*(.55+.45*fresnel);
   lit=mix(lit,wet,roadMask*.68);
+  float waterMask=vWater*uStaticScene;
+  float waveA=sin(vPos.x*2.3+vPos.z*.44-uWaterTime*1.2);
+  float waveB=cos(vPos.z*1.4-vPos.x*.65+uWaterTime*.72);
+  vec3 rippleN=normalize(vec3(waveA*.12,1.0,waveB*.10));
+  float waterEdge=pow(1.0-max(dot(rippleN,V),0.0),3.0);
+  float crest=pow(.5+.5*waveA,8.0);
+  float shore=exp(-pow((vPos.x-48.0)*.25,2.0));
+  vec3 river=mix(vec3(.045,.10,.20),vec3(.16,.23,.39),waterEdge)+vec3(.20,.13,.27)*shore*(.20+.60*crest)+vec3(.06,.12,.18)*crest*.35;
+  lit=mix(lit,river,waterMask);
   float cloth= (1.0-uStaticScene)*nonGlow;
   lit+=vec3(.10,.12,.20)*pow(max(dot(n,H),0.0),18.0)*cloth*.32;
   vec2 delta=(vPos.xz-uContactShadow.xz)/vec2(.83,.62);
@@ -329,7 +342,7 @@ function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premul
   gl_FragColor=vec4(mix(lit,atmosphere,fog*(1.0-.45*smoothstep(.5,1.2,vGlow))),1.0);
  }`;
  const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,vs));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera'),staticScene:gl.getUniformLocation(p,'uStaticScene'),contactShadow:gl.getUniformLocation(p,'uContactShadow')};
+ shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera'),staticScene:gl.getUniformLocation(p,'uStaticScene'),contactShadow:gl.getUniformLocation(p,'uContactShadow'),waterTime:gl.getUniformLocation(p,'uWaterTime')};
  staticArray=makeCity();staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);gl.bufferData(gl.ARRAY_BUFFER,staticArray,gl.STATIC_DRAW);dynamicBuffer=gl.createBuffer();
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);state.webgl=true;
 }
@@ -515,7 +528,7 @@ function renderer(){if(!state.webgl){if(ctx2d)fallbackRenderer();return;}
  viewProj=multiply(perspective(deg(cameraRigState.fov),width/height,.1,260),lookAt(camPos,aim));
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.useProgram(shader.p);gl.uniformMatrix4fv(shader.vp,false,viewProj);gl.uniform3fv(shader.camera,camPos);
- gl.uniform4fv(shader.contactShadow,sceneContactShadow(player.x,player.y,player.z,groundAt(player.x,player.z,player.y),state.started));gl.uniform1f(shader.staticScene,1);bind(staticBuffer);gl.drawArrays(gl.TRIANGLES,0,staticArray.length/10);
+ gl.uniform4fv(shader.contactShadow,sceneContactShadow(player.x,player.y,player.z,groundAt(player.x,player.z,player.y),state.started));gl.uniform1f(shader.waterTime,state.time);gl.uniform1f(shader.staticScene,1);bind(staticBuffer);gl.drawArrays(gl.TRIANGLES,0,staticArray.length/10);
  gl.uniform1f(shader.staticScene,0);const dynamic=dynamicGeometry();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,dynamic,gl.DYNAMIC_DRAW);bind(dynamicBuffer);gl.drawArrays(gl.TRIANGLES,0,dynamic.length/10);
 }
 const NOVA_INTRO="Yo, finally. You in the city. Philly been move different lately — new tech, new players, and someone's tryna take control. You ready to run it with me?";
