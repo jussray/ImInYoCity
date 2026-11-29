@@ -353,10 +353,28 @@ function trafficCar(m,x,z,color,detail,time=0){
   m.box(x-1.72,.43+suspension,z+side*.57,.055,.17,.32,C.magenta,1);
  }
 }
+function characterDetails(m,x,y,z,angle,scale,skin,shirt,time){
+ if(scale<.8)return;
+ const co=Math.cos(angle),si=Math.sin(angle),phase=((time%4.4)+4.4)%4.4;
+ const blink=phase>4.10&&phase<4.38?Math.max(.15,Math.abs(phase-4.24)/.14):1;
+ const box=(lat,yy,dep,w,h,d,c)=>m.rotatedBox(x+scale*(co*lat-si*dep),y+yy*scale,z+scale*(si*lat+co*dep),w*scale,h*scale,d*scale,angle,c);
+ // Original facial features, attached to character-local -Z; neutral expression.
+ for(const side of [-1,1]){
+  box(side*.102,2.595,.0-.264,.080,.039*blink,.018,C.dark);
+  box(side*.102,2.653,-.249,.105,.018,.022,tint(skin,.38));
+  box(side*.261,2.48,-.005,.046,.115,.065,skin);
+ }
+ box(0,2.465,-.280,.063,.094,.06,tint(skin,1.08));
+ box(0,2.397,-.241,.105,.018,.022,tint(skin,.58));
+ // Tailored seams and pockets; no extra draw calls or texture downloads.
+ box(0,1.28,-.257,.027,.68,.019,tint(shirt,1.35));
+ for(const side of [-1,1])box(side*.19,1.27,-.255,.22,.08,.025,tint(shirt,.65));
+}
 const skyTrail=[];
 function dynamicGeometry(){const m=new Mesh();const t=state.time;
  // Player's coat, head, shoes and glowing backpack are genuine scene geometry.
  humanoid(m,player.x,player.y,player.z,C.jacket,C.skin,player.heading,player.walk,1,player.gait);
+ characterDetails(m,player.x,player.y,player.z,player.heading,1,C.skin,C.jacket,t);
  // Backpack and front crest turn with the character instead of sliding in world Z.
  const co=Math.cos(player.heading),si=Math.sin(player.heading);
  const back=(lat,yy,dep,w,h,d,c,g)=>m.rotatedBox(player.x+co*lat-si*dep,player.y+yy,player.z+si*lat+co*dep,w,h,d,player.heading,c,g);
@@ -369,6 +387,7 @@ function dynamicGeometry(){const m=new Mesh();const t=state.time;
  for(let i=2;i<skyTrail.length;i++){const k=i/skyTrail.length,p=skyTrail[i],sz=.42*(1-k)+.06;m.box(p[0],p[1]-sz/2,p[2],sz,sz,sz,mixColor(C.violet,C.gold,k),1.7);}
  // Mission contacts and civilians wander alongside animated traffic.
  humanoid(m,-2,.08,8,C.hood,C.skin,.4,t*.25,.85,0);
+ characterDetails(m,-2,.08,8,.4,.85,C.skin,C.hood,t+.8);
  {const a=.4,sc=.85,ca=Math.cos(a),sa=Math.sin(a),nv=(lat,yy,dep,w,h,d,c,g=0)=>m.rotatedBox(-2+ca*lat-sa*dep,.08+yy,8+sa*lat+ca*dep,w,h,d,a,c,g);
   nv(0,2.78*sc,0,.72*sc,.38*sc,.7*sc,C.dark);nv(0,3.08*sc,-.05,.5*sc,.26*sc,.5*sc,C.dark);                 // curls
   nv(0,2.98*sc,0,.62*sc,.07*sc,.12*sc,C.black);nv(-.3*sc,2.5*sc,0,.1*sc,.24*sc,.24*sc,C.cyan,1.2);nv(.3*sc,2.5*sc,0,.1*sc,.24*sc,.24*sc,C.cyan,1.2); // headphones
