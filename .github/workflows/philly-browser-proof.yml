@@ -32,6 +32,7 @@ jobs:
           node tests/verify_playable_architecture.mjs
           node tests/verify_playable_street.mjs
           node tests/verify_playable_lighting.mjs
+          node tests/verify_dialogue_lifetime.mjs
       - name: Check bounded game simulation after slow frames
         run: node tests/verify_timestep.mjs
       - name: Real desktop and mobile-view browser interactions
