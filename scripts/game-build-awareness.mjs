@@ -11,12 +11,13 @@ function tests(){const head="a",run={head_sha:head,status:"completed",conclusion
 if(process.argv.includes('--self-test')){console.log('Passed '+tests()+' classification cases');process.exit(0);}
 const repo=process.env.GITHUB_REPOSITORY,token=process.env.GH_TOKEN;
 if(!repo||!token)throw Error('Missing repository-scoped Actions token');
-const api=async path=>{const r=await fetch('https://api.github.com/repos/'+repo+'/'+path,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});if(!r.ok)throw Error('GitHub API '+r.status+' '+path);return r.json();};
+const api=async path=>{const r=await fetch('https://api.github.com/repos/'+repo+'/'+path,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});if(r.status===404&&path.startsWith('git/ref/heads/'))return null;if(!r.ok)throw Error('GitHub API '+r.status+' '+path);return r.json();};
 const clean=s=>String(s??'').replace(/[\r\n|]/g,' ').slice(0,180);
 const report=['# Game build awareness','', '| Branch | Exact head | State | Run |','| --- | --- | --- | --- |'];
 const details=[];
-for(const branch of ['main','feat/playable-vehicle-mesh-v1']){
+for(const branch of ["main","feat/playable-vehicle-mesh-v1"]){
  const ref=await api('git/ref/heads/'+branch);
+ if(!ref){report.push('| '+branch+' | — | missing branch | No ref |');continue;}
  const head=ref.object.sha;
  const {workflow_runs}=await api('actions/workflows/philly-browser-proof.yml/runs?branch='+encodeURIComponent(branch)+'&per_page=20');
  const {state,run}=classify(head,workflow_runs);
