@@ -77,3 +77,11 @@ for(let i=0;i<stridePose.data.length;i+=10){
  assert.ok(Math.abs(n-1)<.00001,'articulated normals remain unit length');
 }
 console.log('Articulated gait and actual-distance motion verified');
+
+const movingCar=new Mesh();
+trafficCar(movingCar,0,0,C.blue,true,.37);
+assert.equal(movingCar.count(),carNear.count(),'motion does not add geometry');
+assert.ok(movingCar.data.some((v,i)=>i%10===1&&Math.abs(v-carNear.data[i])>.005),'suspension moves the chassis');
+assert.ok(movingCar.data.slice(660,900).some((v,i)=>Math.abs(v-carNear.data[660+i])>.01),'wheels rotate');
+assert.ok(movingCar.data.every(Number.isFinite));
+console.log('Vehicle wheel rotation and bounded suspension geometry verified');
