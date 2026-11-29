@@ -261,6 +261,44 @@ function humanoid(m,x,y,z,shirt,skin,angle=0,walk=0,scale=1,gait=1){const swing=
  bx(0,1.05*scale,0,.82,1.2,.5,shirt);bx(0,2.35*scale,0,.53,.5,.52,skin);bx(0,2.76*scale,-.03,.55,.2,.55,C.dark);bx(-.63,.96*scale+swing*.2,0,.25,.97,.32,shirt);bx(.63,.96*scale-swing*.2,0,.25,.97,.32,shirt);bx(-.23,0,swing*.28,.28,1,.34,C.dark);bx(.23,0,-swing*.28,.28,1,.34,C.dark);bx(-.23,-.04,swing*.3-.12,.36,.2,.5,C.white);bx(.23,-.04,-swing*.3-.12,.36,.2,.5,C.white);
 }
 const skyTrail=[];
+// BEGIN playable street vehicle v1: original mesh, no sprites or art changes.
+function buildStreetVehicle(m,x,z,paint,yaw=0,scale=1){
+ const [glass,rubber,metal,headlight,taillight,trim]=[hex('#28354f'),hex('#101722'),hex('#a5b3c5'),C.gold,C.magenta,hex('#3b465a')];
+ const co=Math.cos(yaw),si=Math.sin(yaw);
+ const point=([a,b,c])=>[x+(a*co-c*si)*scale,b*scale,z+(a*si+c*co)*scale];
+ const tri=(a,b,c,color,glow=0)=>m.tri(point(a),point(b),point(c),color,glow);
+ const quad=(a,b,c,d,color,glow=0)=>{tri(a,b,c,color,glow);tri(a,c,d,color,glow);};
+ // Cross-sections describe bumper, hood, doors and trunk. Outward winding survives rotation.
+ const ring=(z,w,top,bottom)=>[[-w*.83,bottom,z],[w*.83,bottom,z],[w,bottom+.15,z],[w,top-.11,z],[w*.79,top,z],[-w*.79,top,z],[-w,top-.11,z],[-w,bottom+.15,z]];
+ const sections=[ring(-1.92,.70,.76,.35),ring(-1.58,.91,.92,.29),ring(-.62,.94,1.02,.29),ring(.72,.94,1.02,.29),ring(1.60,.89,.91,.29),ring(1.92,.70,.76,.35)];
+ for(let k=0;k<sections.length-1;k++)for(let j=0;j<8;j++){const n=(j+1)%8;quad(sections[k][j],sections[k+1][j],sections[k+1][n],sections[k][n],j===0?trim:paint);}
+ for(const end of [0,sections.length-1]){const r=sections[end],center=[0,.57,r[0][2]];for(let j=0;j<8;j++){const n=(j+1)%8;if(end===0)tri(center,r[n],r[j],paint);else tri(center,r[j],r[n],paint);}}
+ // Sloping windscreen and rear glass; roof, side glass and pillars are distinct surfaces.
+ const a=[-.77,.98,-.92],b=[.77,.98,-.92],c=[.59,1.54,-.34],d=[-.59,1.54,-.34];
+ const e=[-.77,.98,1.10],f=[.77,.98,1.10],g=[.59,1.54,.65],h=[-.59,1.54,.65];
+ quad(a,b,c,d,glass);quad(d,c,g,h,paint);quad(f,e,h,g,glass);quad(e,a,d,h,glass);quad(b,f,g,c,glass);
+ for(const side of [-1,1]){
+  const p0=[side*.755,1.02,.13],p1=[side*.767,1.02,.21],p2=[side*.603,1.535,.21],p3=[side*.603,1.535,.13];
+  if(side<0)quad(p1,p0,p3,p2,trim);else quad(p0,p1,p2,p3,trim);
+  // Round tires and separate metal hubs. Fixed tessellation keeps mobile geometry bounded.
+  for(const axle of [-1.19,1.19]){
+   const inner=side*.76,outer=side*1.00,cap=side*1.008;
+   const circle=(u,r,j)=>[u,.34+r*Math.cos(j*Math.PI/5),axle+r*Math.sin(j*Math.PI/5)];
+   for(let j=0;j<10;j++){
+    const a=circle(inner,.34,j),b=circle(inner,.34,j+1),c=circle(outer,.34,j+1),d=circle(outer,.34,j);
+    const i=circle(cap,.19,j),k=circle(cap,.19,j+1),o=circle(cap,.34,j),n=circle(cap,.34,j+1),hub=[cap,.34,axle];
+    if(side>0){quad(a,b,c,d,rubber);quad(o,i,k,n,rubber);tri(hub,i,k,metal);}
+    else {quad(d,c,b,a,rubber);quad(n,k,i,o,rubber);tri(hub,k,i,metal);}
+   }
+  }
+ }
+ for(const side of [-1,1]){
+  const l=side*.48-.17,r=side*.48+.17;
+  quad([r,.59,-1.925],[l,.59,-1.925],[l,.72,-1.925],[r,.72,-1.925],headlight,1.2);
+  quad([l,.60,1.925],[r,.60,1.925],[r,.71,1.925],[l,.71,1.925],taillight,.65);
+ }
+}
+// END playable street vehicle v1
 function dynamicGeometry(){const m=new Mesh();const t=state.time;
  // Player's coat, head, shoes and glowing backpack are genuine scene geometry.
  humanoid(m,player.x,player.y,player.z,C.jacket,C.skin,player.heading,player.walk,1,player.gait);
@@ -286,7 +324,7 @@ function dynamicGeometry(){const m=new Mesh();const t=state.time;
    if(Math.abs(wx-player.x)+Math.abs(z-player.z)>45)continue;  // only build walkers near the player
    humanoid(m,wx,0,z,hoodies[i%hoodies.length],i%3?C.skin:C.skin2,dir>0?0:Math.PI,t*sp*1.6+i,.66,1);}}
  for(let i=0;i<12;i++){const a=i*2.399,s=15+i*3.5,x=Math.sin(a)*s,z=Math.cos(a)*s;humanoid(m,x+Math.cos(t*.45+i)*.6,0,z+Math.sin(t*.5+i)*.6,i%3?C.silver:C.gold,i%2?C.skin:C.skin2,a,t*.6+i,.65);}
- for(let i=0;i<8;i++){const z=-53+i*13;const x=(((t*7+i*21)%135)-65);m.box(x,.14,z,3.4,.8,1.8,i%3?C.blue:C.magenta);m.box(x,.9,z,.9,.65,1.6,C.dark);m.box(x-1.25,.33,z-.93,.5,.22,.11,C.gold,1.1);m.box(x-1.25,.33,z+.93,.5,.22,.11,C.gold,1.1);m.box(x+1.28,.33,z-.93,.5,.22,.11,C.magenta,1);}
+ for(let i=0;i<8;i++){const z=-53+i*13;const x=(((t*7+i*21)%135)-65);buildStreetVehicle(m,x,z,i%3?C.blue:C.magenta,Math.PI/2,.90);}
  for(const drone of drones){if(drone.disabled)continue;const y=drone.y+Math.sin(t*2+drone.id)*.7;m.orb(drone.x,y,drone.z,.9,C.violet,1.5,4,6);m.orb(drone.x,y,drone.z,.4,C.cyan,1.3,4,6);m.box(drone.x,y-.12,drone.z,2.6,.14,.2,C.magenta,1);m.box(drone.x,y-.12,drone.z,.2,.14,2.6,C.magenta,1);}
  if(state.started&&state.stage<4){const target=missions[state.stage].target;const alt=target.y+1.1+Math.sin(t*3)*.5;m.orb(target.x,alt,target.z,.55,C.gold,2,4,7);m.pyramid(target.x,alt+.5,target.z,1,1.4,C.gold,1.8);}
  if(t-pulseAt<.7){const radius=2+(t-pulseAt)*13;for(let i=0;i<24;i++){const a=i/24*PI*2,b=(i+1)/24*PI*2;m.rod([player.x+Math.sin(a)*radius,player.y+1,player.z+Math.cos(a)*radius],[player.x+Math.sin(b)*radius,player.y+1,player.z+Math.cos(b)*radius],.10,C.cyan,2);}}
