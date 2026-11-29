@@ -78,6 +78,11 @@ with sync_playwright() as p:
             assert not overlaps, f'Mobile mission and menu overlap: {hud_rects}'
         page.keyboard.press('e')
         assert page.evaluate('window.__imInYoCityDebug().stage') == 1, 'Nova interaction failed'
+        # The dialogue lifetime test separately verifies camera drag through the open panel.
+        # Here, acknowledge the persistent mission card before testing multi-touch controls.
+        assert page.locator('#dialogue').is_visible(), 'Nova mission card missing'
+        page.locator('#dialogueContinue').click()
+        assert not page.locator('#dialogue').is_visible(), 'Continue failed'
         before = page.evaluate('window.__imInYoCityDebug()')
         if kind == 'desktop':
             page.keyboard.down('w')
@@ -149,7 +154,12 @@ with sync_playwright() as p:
             multi_touch('touchStart',[touch_point(joy_x+40,joy_y,11),touch_point(lx,ly,12)])
             both_start=page.evaluate('window.__imInYoCityDebug()')
             multi_touch('touchMove',[touch_point(joy_x+40,joy_y,11),touch_point(lx+48,ly-25,12)])
-            page.wait_for_timeout(150)
+            # Touch event delivery can lag under software WebGL. Await the actual
+            # state change, never a fixed sleep, and retain both thresholds.
+            try:
+                page.wait_for_function('baseline => { const d=window.__imInYoCityDebug(); return d.inputX > .8 && d.cameraYaw > baseline.cameraYaw + .25; }', arg=both_start, timeout=15000)
+            except Exception as exc:
+                raise AssertionError(('Dual-thumb camera/joystick conflict', both_start, page.evaluate('window.__imInYoCityDebug()'))) from exc
             both=page.evaluate('window.__imInYoCityDebug()')
             assert both['inputX']>.8 and both['cameraYaw']>both_start['cameraYaw']+.25, 'Dual-thumb camera/joystick conflict'
             # CDP touchEnd lists the contact being released, unlike touchMove.
