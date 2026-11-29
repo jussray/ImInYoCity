@@ -1,7 +1,7 @@
 name: Philly Game Browser Proof
 on:
   push:
-    branches: [main, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1]
+    branches: [main, fix/flight-frame-proof-20261128, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1]
   pull_request:
   workflow_dispatch:
 permissions:
