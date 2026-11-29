@@ -326,12 +326,13 @@ function movementGait(walk,gait,travel,dt,airborne){
  const distance=airborne?0:Math.max(0,travel),target=clamp(distance/Math.max(.001,dt*6),0,1);
  return {walk:walk+distance*.28,gait:lerp(gait,target,1-Math.exp(-dt*9))};
 }
-function trafficCar(m,x,z,color,detail){
- m.box(x,.14,z,3.4,.8,1.8,color);
- if(!detail){m.box(x,.9,z,.9,.65,1.6,C.dark);}
+function trafficCar(m,x,z,color,detail,time=0){
+ const suspension=.028*Math.sin(time*5+x*.07),spin=-time*7/.31;
+ m.box(x,.14+suspension,z,3.4,.8,1.8,color);
+ if(!detail){m.box(x,.9+suspension,z,.9,.65,1.6,C.dark);}
  else{
   // Sloped windshield, tapered roof and wheels. Travel direction remains +X.
-  const a=x-.92,b=x+.98,ra=x-.52,rb=x+.42,lo=z-.78,hi=z+.78,rl=z-.65,rh=z+.65,y=.94,t=1.52;
+  const a=x-.92,b=x+.98,ra=x-.52,rb=x+.42,lo=z-.78,hi=z+.78,rl=z-.65,rh=z+.65,y=.94+suspension,t=1.52+suspension;
   m.quad([a,y,lo],[a,y,hi],[ra,t,rh],[ra,t,rl],C.dark);
   m.quad([b,y,hi],[b,y,lo],[rb,t,rl],[rb,t,rh],C.dark);
   m.quad([a,y,lo],[ra,t,rl],[rb,t,rl],[b,y,lo],tint(C.light,.38));
@@ -339,17 +340,17 @@ function trafficCar(m,x,z,color,detail){
   m.quad([ra,t,rl],[ra,t,rh],[rb,t,rh],[rb,t,rl],color);
   for(const dx of [-1.05,1.05])for(const side of [-1,1]){
    const cx=x+dx,cz=z+side*.86,r=.31,n=8;
-   const p=(i,d)=>[cx+Math.cos(i/n*2*PI)*r,.33+Math.sin(i/n*2*PI)*r,cz+d];
+   const p=(i,d)=>[cx+Math.cos(i/n*2*PI+spin)*r,.33+Math.sin(i/n*2*PI+spin)*r,cz+d];
    for(let i=0;i<n;i++){
     const j=(i+1)%n; m.quad(p(i,-.10),p(j,-.10),p(j,.10),p(i,.10),C.black);
     const d=side*.103,center=[cx,.33,cz+d];
-    if(side>0)m.tri(center,p(i,d),p(j,d),C.silver);else m.tri(center,p(j,d),p(i,d),C.silver);
+    if(side>0)m.tri(center,p(i,d),p(j,d),i%2?C.silver:tint(C.silver,.68));else m.tri(center,p(j,d),p(i,d),i%2?C.silver:tint(C.silver,.68));
    }
   }
  }
  for(const side of [-1,1]){
-  m.box(x+1.72,.45,z+side*.57,.055,.19,.32,C.gold,1.1);
-  m.box(x-1.72,.43,z+side*.57,.055,.17,.32,C.magenta,1);
+  m.box(x+1.72,.45+suspension,z+side*.57,.055,.19,.32,C.gold,1.1);
+  m.box(x-1.72,.43+suspension,z+side*.57,.055,.17,.32,C.magenta,1);
  }
 }
 const skyTrail=[];
@@ -378,7 +379,7 @@ function dynamicGeometry(){const m=new Mesh();const t=state.time;
    if(Math.abs(wx-player.x)+Math.abs(z-player.z)>45)continue;  // only build walkers near the player
    humanoid(m,wx,0,z,hoodies[i%hoodies.length],i%3?C.skin:C.skin2,dir>0?0:Math.PI,t*sp*1.6+i,.66,1);}}
  for(let i=0;i<12;i++){const a=i*2.399,s=15+i*3.5,x=Math.sin(a)*s,z=Math.cos(a)*s;humanoid(m,x+Math.cos(t*.45+i)*.6,0,z+Math.sin(t*.5+i)*.6,i%3?C.silver:C.gold,i%2?C.skin:C.skin2,a,t*.6+i,.65);}
- for(let i=0;i<8;i++){const z=-53+i*13;const x=(((t*7+i*21)%135)-65);trafficCar(m,x,z,i%3?C.blue:C.magenta,Math.abs(x-player.x)+Math.abs(z-player.z)<32);}
+ for(let i=0;i<8;i++){const z=-53+i*13;const x=(((t*7+i*21)%135)-65);trafficCar(m,x,z,i%3?C.blue:C.magenta,Math.abs(x-player.x)+Math.abs(z-player.z)<32,t);}
  for(const drone of drones){if(drone.disabled)continue;const y=drone.y+Math.sin(t*2+drone.id)*.7;m.orb(drone.x,y,drone.z,.9,C.violet,1.5,4,6);m.orb(drone.x,y,drone.z,.4,C.cyan,1.3,4,6);m.box(drone.x,y-.12,drone.z,2.6,.14,.2,C.magenta,1);m.box(drone.x,y-.12,drone.z,.2,.14,2.6,C.magenta,1);}
  if(state.started&&state.stage<4){const target=missions[state.stage].target;const alt=target.y+1.1+Math.sin(t*3)*.5;m.orb(target.x,alt,target.z,.55,C.gold,2,4,7);m.pyramid(target.x,alt+.5,target.z,1,1.4,C.gold,1.8);}
  if(t-pulseAt<.7){const radius=2+(t-pulseAt)*13;for(let i=0;i<24;i++){const a=i/24*PI*2,b=(i+1)/24*PI*2;m.rod([player.x+Math.sin(a)*radius,player.y+1,player.z+Math.cos(a)*radius],[player.x+Math.sin(b)*radius,player.y+1,player.z+Math.cos(b)*radius],.10,C.cyan,2);}}
