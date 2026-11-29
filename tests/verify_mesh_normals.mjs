@@ -132,3 +132,16 @@ for(let i=0;i<towerFacade.data.length;i+=10){
 }
 assert.ok(source.includes('addPhillyStreetDetail(m);')&&source.includes('addPhillyFacadeDetail(m,x,z,w,d,h,color,kind);'),'scene binding');
 console.log('Philadelphia street markings and facade geometry verified');
+
+const lensStart=source.indexOf('function advanceCameraRig('),lensEnd=source.indexOf('function renderer(',lensStart);
+assert.ok(lensStart>=0&&lensEnd>lensStart,'camera rig transition exists');
+const advance=new Function(source.slice(start,end)+source.slice(lensStart,lensEnd)+';return advanceCameraRig;')();
+const ground={dist:8.2,rise:2.5,aim:2,fov:67},air={dist:13,rise:4.6,aim:2.1,fov:74};
+const half=advance(ground,air,.1);
+assert.ok(half.dist>ground.dist&&half.dist<air.dist);
+const full=advance(ground,air,.2),split=advance(half,air,.1);
+for(const k of Object.keys(air))assert.ok(Math.abs(full[k]-split[k])<1e-10,'transition independent of frame splitting');
+assert.equal(advance(null,air,.1).fov,74);
+assert.equal(advance(ground,air,0).dist,ground.dist);
+assert.ok(source.includes('camPos=visibleCamera(aim,smoothed)')&&source.includes('perspective(deg(cameraRigState.fov)'));
+console.log('Smooth frame-rate independent camera transitions verified');
