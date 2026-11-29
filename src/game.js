@@ -358,8 +358,26 @@ let cameraYaw=0,cameraPitch=.28,lookX=0,lookY=0,lookPointer=null,lookOverrideUnt
 const fallbackBuildings=[];const streetPoints=[];
 function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
 function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,powerPreference:'high-performance'}) || canvas.getContext('experimental-webgl');if(!gl)throw Error('WebGL unavailable');
- const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;uniform vec3 uCamera;varying vec3 vColor;varying float vFog;void main(){gl_Position=uVP*vec4(aPos,1.0);vec3 L=normalize(vec3(-.48,.8,.55));float sun=max(dot(normalize(aNormal),L),0.0);float light=.46+sun*.42;vColor=aColor*(light+aGlow*.79);float d=distance(aPos,uCamera);vFog=clamp((d-14.0)/130.0,0.0,.9);}`;
- const fs=`precision mediump float;varying vec3 vColor;varying float vFog;void main(){vec3 fog=vec3(.17,.11,.34);gl_FragColor=vec4(mix(vColor,fog,vFog),1.0);}`;
+ const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vMaterial;varying float vEmission;void main(){gl_Position=uVP*vec4(aPos,1.0);vWorld=aPos;vNormal=aNormal;vMaterial=aColor;vEmission=aGlow;}`;
+ const fs=`precision mediump float;uniform vec3 uCamera;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vMaterial;varying float vEmission;
+ // Original night-city shading: directional key, cool sky fill, bounded grazing highlights, height-aware haze.
+ void main(){
+ vec3 N=normalize(vNormal+vec3(0.00001,0.0,0.0));
+ vec3 L=normalize(vec3(-.48,.8,.55)),V=normalize(uCamera-vWorld+vec3(0.00001,0.0,0.0));
+ float key=max(dot(N,L),0.0),sky=clamp(N.y*.5+.5,0.0,1.0);
+ vec3 base=vMaterial*(vec3(.38,.38,.43)+sky*vec3(.07,.09,.12)+key*vec3(.43,.40,.36));
+ vec3 H=normalize(L+V+vec3(0.00001,0.0,0.0));
+ float highlight=pow(max(dot(N,H),0.0),20.0)*key;
+ float grazing=pow(1.0-clamp(dot(N,V),0.0,1.0),4.0);
+ float ground=smoothstep(.65,.98,N.y)*(1.0-smoothstep(.12,.9,vWorld.y));
+ base+=vec3(.12,.15,.20)*highlight*(.35+.65*ground);
+ base+=vec3(.035,.048,.075)*grazing*sky;
+ base+=vMaterial*max(vEmission,0.0)*.79;
+ float d=distance(vWorld,uCamera),haze=exp(-max(vWorld.y,0.0)*.045);
+ float fog=clamp((d-14.0)/130.0,0.0,.90)*(.72+.28*haze);
+ vec3 atmosphere=mix(vec3(.17,.11,.34),vec3(.19,.17,.31),1.0-haze);
+ gl_FragColor=vec4(mix(base,atmosphere,fog),1.0);
+ }`;
  const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,vs));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
  shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera')};
  staticArray=makeCity();staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);gl.bufferData(gl.ARRAY_BUFFER,staticArray,gl.STATIC_DRAW);dynamicBuffer=gl.createBuffer();
