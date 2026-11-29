@@ -6,6 +6,10 @@ Current runtime entrypoint `index.html`, actual WebGL scene and controls in `src
 
 For Juss & Co. work: REALITY → FIX → PROOF → RISK → ROLLBACK → NEXT GATE; present exact file paths, commits, screenshots, and blockers. Seek only one focused reversible fix and verify before reporting or merging. Game Development Studio CLI production/package/adapter commands require exact independent authorization and may be unavailable in this environment.
 
+## Continuous build awareness
+
+Before each feature pass and before claiming completion, inspect the latest Actions runs for both current main and the active build branch, matching the exact commit SHA. Read failed job steps/logs, distinguish cancellations from failures, reproduce or isolate the root cause and apply the smallest reversible fix before expanding scope. Do not weaken collision, gameplay, safety, or screenshot assertions to turn CI green. Report queued/running/missing proof as pending; never equate focused source checks with browser proof. Keep approved reference backgrounds unchanged during playable-world upgrades. A visual asset upgrade must change the actual game mesh/material/animation path, with runtime screenshots reviewed separately.
+
 ## FutureYou/Me — adversarial handoff
 
 Follow `docs/futureyou-me-workflow.md` for each change. Carry forward exact-head receipts and unresolved gates; isolate regression repairs from active feature jobs. Treat adversarial checks as testing this project's own code, never attacking external systems. Follow existing release and access boundaries.

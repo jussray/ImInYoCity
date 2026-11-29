@@ -1,0 +1,7 @@
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
+const extract=(s,a,b)=>{let i=s.indexOf(a),j=s.indexOf(b,i+a.length);if(i<0||j<i)throw Error("Missing anchor "+a);return s.slice(i,j);}
+function check(source){const run=(angle,walk,gait,scale)=>{const m=new Mesh();humanoid(m,0,0,0,C.shirt,C.skin,angle,walk,scale,gait);return m.data;};const a=run(0,0,0,1),b=run(Math.PI/2,0,0,1),c=run(0,Math.PI/16,1,1),d=run(0,Math.PI/16,0,1),lo=run(0,0,0,.66);function stats(data){let x=[],z=[],sloped=0;for(let i=0;i<data.length;i+=10){const v=data.slice(i,i+10);if(v.length!==10||v.some(n=>!Number.isFinite(n))||Math.abs(Math.hypot(...v.slice(3,6))-1)>1e-5)throw Error("Invalid avatar vertex");x.push(v[0]);z.push(v[2]);if(v.slice(3,6).filter(n=>Math.abs(n)>.08).length>1)sloped++;}return {vertices:data.length/10,x:Math.max(...x)-Math.min(...x),z:Math.max(...z)-Math.min(...z),sloped};}const A=stats(a),B=stats(b),L=stats(lo);if(A.sloped<500||A.vertices>2800||L.vertices>=A.vertices||L.vertices>1600||Math.abs(A.x-B.x)<.3||JSON.stringify(a)!==JSON.stringify(d)||JSON.stringify(a)===JSON.stringify(c))throw Error(JSON.stringify({A,B,L}));return {A,B,L,animated:true,idleStable:true};}
+const pre=extract(source,'const clamp','// Deterministic collision volumes');
+const avatar=extract(source,'function humanoid(m','const skyTrail');
+console.log(JSON.stringify(new Function(pre+avatar+'return ('+check.toString()+')()')()));

@@ -1,0 +1,6 @@
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
+function extract(s,a,b){let i=s.indexOf(a),j=s.indexOf(b,i+a.length);if(i<0||j<i)throw Error("Missing source anchor "+a);return s.slice(i,j);}
+const pre=extract(source,'const clamp','class Mesh');
+const runner=(code)=>new Function(pre+`const a=[],solid=[];let calls=0;const m={box:(...p)=>a.push(p)};const cameraSolid=(...p)=>solid.push(p);const probeRand=()=>{calls++;return .2;};`+code.replaceAll("rnd()","probeRand()")+`building(m,0,0,6,7,9,C.brick,'regular');const shallow=a.filter(p=>p[3]<=.8&&p[5]<=.1&&p[4]<1);const courses=a.filter(p=>p[3]>4&&p[4]===.065);if(solid.length!==1||JSON.stringify(solid[0])!==JSON.stringify([0,0,6,7,9])||calls!==27||shallow.length<40||courses.length<6||a.length>250||!a.every(p=>p.slice(0,6).every(Number.isFinite)&&p[3]>0&&p[4]>0&&p[5]>0))throw Error(JSON.stringify({boxes:a.length,shallow:shallow.length,courses:courses.length,solid,calls}));return {boxes:a.length,shallow:shallow.length,courses:courses.length,collisionVolumes:solid.length,randomCalls:calls};`)();
+console.log(JSON.stringify(runner(extract(source,'// BEGIN playable architecture v1','// BEGIN playable street tree'))));
