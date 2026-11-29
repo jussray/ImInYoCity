@@ -76,6 +76,30 @@ with sync_playwright() as p:
                         and mission_box['top'] < tools_box['bottom']
                         and mission_box['bottom'] > tools_box['top'])
             assert not overlaps, f'Mobile mission and menu overlap: {hud_rects}'
+        # Idle startup gameplay, independent of later flight and dialogue screenshots.
+        frame_timing = page.evaluate("""() => new Promise((resolve,reject)=>{
+    let first=null,previous=null,handle;const gaps=[];
+    const startFrame=window.__imInYoCityDebug().frames;
+    const timer=setTimeout(()=>{cancelAnimationFrame(handle);reject(Error('frame measurement deadline exceeded'));},30000);
+    function sample(t){
+        if(document.hidden){clearTimeout(timer);reject(Error('hidden page'));return;}
+        if(first===null)first=t;
+        if(previous!==null)gaps.push(t-previous);
+        previous=t;
+        if(gaps.length>=12&&t-first>=3000){
+            clearTimeout(timer);
+            if(!gaps.every(v=>Number.isFinite(v)&&v>0)){reject(Error('invalid frame interval'));return;}
+            const d=window.__imInYoCityDebug(),frames=d.frames-startFrame;
+            if(!d.webgl||!d.started||d.paused||frames<2){reject(Error('active WebGL frames required'));return;}
+            const ordered=gaps.slice().sort((a,b)=>a-b),elapsed=t-first;
+            resolve({samples:gaps.length,elapsedMs:elapsed,meanFps:1000*gaps.length/elapsed,p95FrameMs:ordered[Math.ceil(.95*gaps.length)-1],maxFrameMs:ordered[ordered.length-1],gameFrames:frames,staticVertices:d.staticVertices});return;
+        }
+        handle=requestAnimationFrame(sample);
+    }
+    handle=requestAnimationFrame(sample);
+})""")
+        assert frame_timing['samples'] >= 12 and frame_timing['elapsedMs'] >= 3000
+        assert frame_timing['maxFrameMs'] >= frame_timing['p95FrameMs'] > 0 and frame_timing['meanFps'] > 0, frame_timing
         page.keyboard.press('e')
         assert page.evaluate('window.__imInYoCityDebug().stage') == 1, 'Nova interaction failed'
         before = page.evaluate('window.__imInYoCityDebug()')
@@ -254,8 +278,10 @@ with sync_playwright() as p:
         assert not errors, f'{kind} JavaScript exceptions: {errors}'
         result=page.evaluate('window.__imInYoCityDebug()')
         results[kind]={k:result[k] for k in ('started','stage','skyMode','webgl','fallback','frames','pulses','cameraYaw','energy')}
+        results[kind]['frameTiming']=frame_timing
         page.close();context.close()
     browser.close()
+(ART/'frame-timing.json').write_text(json.dumps({'scope':'software WebGL, idle startup gameplay','physicalGpuVerified':False,'checks':results},indent=2),encoding='utf-8')
 
 # CPU geometry is separately checked in the browser source path, even if WebGL unavailable.
 print(json.dumps({'status':'PASS','source':'inline local browser execution, not network route','checks':results,
