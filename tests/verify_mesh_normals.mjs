@@ -61,3 +61,19 @@ assert.ok(source.includes('uniform vec4 uContactShadow;')&&source.includes('gl.u
 assert.ok(source.includes('gl.uniform1f(shader.staticScene,1)')&&source.includes('gl.uniform1f(shader.staticScene,0)'));
 assert.ok(source.includes('lit*=1.0-contact*0.42;')&&source.includes('lit=mix(lit,wet,roadMask*.68);'));
 console.log('Contact shadow, material shader and static/dynamic binding verified');
+
+const {movementGait}=new Function(source.slice(start,end)+source.slice(hs,he)+';return {movementGait};')();
+assert.equal(movementGait(2,1,0,.1,false).walk,2);
+assert.ok(movementGait(2,1,0,.1,false).gait<1);
+assert.equal(movementGait(2,0,1,.1,true).walk,2);
+assert.ok(movementGait(2,0,.6,.1,false).walk>2);
+const idlePose=new Mesh(),stridePose=new Mesh();
+humanoid(idlePose,0,0,0,C.jacket,C.skin,0,Math.PI/16,1,0);
+humanoid(stridePose,0,0,0,C.jacket,C.skin,0,Math.PI/16,1,1);
+assert.equal(idlePose.count(),stridePose.count());
+assert.ok(stridePose.data.some((v,i)=>i%10>=3&&i%10<=5&&Math.abs(v-idlePose.data[i])>.05),'walking rotates actual limb normals');
+for(let i=0;i<stridePose.data.length;i+=10){
+ const n=Math.hypot(...stridePose.data.slice(i+3,i+6));
+ assert.ok(Math.abs(n-1)<.00001,'articulated normals remain unit length');
+}
+console.log('Articulated gait and actual-distance motion verified');
