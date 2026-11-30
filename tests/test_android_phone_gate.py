@@ -83,6 +83,34 @@ class PhoneIdentityGate(unittest.TestCase):
         self.assertNotIn("PHONE123", str(runner.report))
         self.assertEqual(runner.report["device"]["androidApi"], "36")
 
+    def test_closed_webview_fails_fast_and_preserves_cause(self):
+        from websocket import WebSocketConnectionClosedException
+        def disconnected():
+            raise WebSocketConnectionClosedException("socket is already closed.")
+        with patch.object(runner.time, "sleep") as sleep, patch.object(runner.time, "monotonic", side_effect=[0, 0, 2]):
+            with self.assertRaisesRegex(AssertionError, "WebView connection closed") as caught:
+                runner.until(disconnected, timeout=1, description="game startup")
+        self.assertIsInstance(caught.exception.__cause__, WebSocketConnectionClosedException)
+        sleep.assert_not_called()
+
+    def test_polling_still_accepts_delayed_state(self):
+        values = iter([None, {"frames": 5}])
+        with patch.object(runner.time, "sleep"):
+            self.assertEqual(runner.until(lambda: next(values)), {"frames": 5})
+
+    def test_diagnostic_disconnect_preserves_original_failure(self):
+        from websocket import WebSocketConnectionClosedException
+        from unittest.mock import Mock
+        client = Mock()
+        client.events = []
+        client.evaluate.side_effect = WebSocketConnectionClosedException("closed")
+        original = AssertionError("original startup failure")
+        with patch.object(runner, "until", side_effect=original), patch.object(runner, "screenshot", side_effect=RuntimeError("offline")), patch.object(runner, "report", {"checks": {}}):
+            with self.assertRaisesRegex(AssertionError, "Android game loop did not start") as caught:
+                runner.gameplay(client)
+            self.assertIs(caught.exception.__cause__, original)
+            self.assertEqual(runner.report["checks"]["bootDiagnostics"], {"unavailable": "WebSocketConnectionClosedException"})
+
 
 if __name__ == "__main__":
     unittest.main()

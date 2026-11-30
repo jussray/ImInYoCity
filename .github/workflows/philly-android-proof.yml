@@ -1,7 +1,7 @@
 name: Philly Android API 36 Proof
 on:
   push:
-    branches: [main, verify/android-emulator-runtime, fix/3d-webgl-verification-20261126]
+    branches: [main, fix/android-emulator-diagnostics-v1, verify/android-emulator-runtime, fix/3d-webgl-verification-20261126]
     paths:
       - package.json
       - capacitor.config.json
@@ -11,6 +11,7 @@ on:
       - index.html
       - assets/**
       - tests/verify_android_emulator.py
+      - tests/test_android_phone_gate.py
       - .github/workflows/philly-android-proof.yml
   pull_request:
     paths:
@@ -22,6 +23,7 @@ on:
       - index.html
       - assets/**
       - tests/verify_android_emulator.py
+      - tests/test_android_phone_gate.py
       - .github/workflows/philly-android-proof.yml
   workflow_dispatch:
 permissions:
@@ -136,7 +138,20 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 tests/verify_android_emulator.py
+          script: |
+            set -eu
+            mkdir -p artifacts/android-emulator
+            free -m > artifacts/android-emulator/host-memory-before.txt
+            cat /sys/fs/cgroup/memory.events > artifacts/android-emulator/cgroup-before.txt 2>/dev/null || true
+            adb logcat -v brief -b main -b system -b crash > artifacts/android-emulator/live-logcat.txt 2>&1 &
+            log_pid=$!
+            result=0
+            python3 tests/verify_android_emulator.py || result=$?
+            kill "$log_pid" 2>/dev/null || true
+            wait "$log_pid" 2>/dev/null || true
+            free -m > artifacts/android-emulator/host-memory-after.txt
+            cat /sys/fs/cgroup/memory.events > artifacts/android-emulator/cgroup-after.txt 2>/dev/null || true
+            exit "$result"
       - name: Preserve Android screenshots, logs, and checks
         uses: actions/upload-artifact@v4
         if: always()
