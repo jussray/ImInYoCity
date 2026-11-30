@@ -1,7 +1,7 @@
 name: Game Build Awareness
 on:
   push:
-    branches: [feat/game-build-awareness-v1]
+    branches: [feat/game-build-awareness-v1, fix/awareness-integrated-branches-v1]
   workflow_run:
     workflows: ["Philly Game Browser Proof"]
     types: [completed]
