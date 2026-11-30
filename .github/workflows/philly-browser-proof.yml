@@ -1,7 +1,7 @@
 name: Philly Game Browser Proof
 on:
   push:
-    branches: [main, fix/flight-frame-proof-20261128, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1]
+    branches: [main, fix/flight-frame-proof-20261128, feat/active-villain-combat-v1, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -32,6 +32,7 @@ jobs:
           node tests/verify_playable_architecture.mjs
           node tests/verify_playable_street.mjs
           node tests/verify_playable_lighting.mjs
+          node tests/verify_active_combat.mjs
           node tests/verify_dialogue_lifetime.mjs
       - name: Check bounded game simulation after slow frames
         run: node tests/verify_timestep.mjs
