@@ -137,12 +137,15 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # The captured guest log shows low-watermark process kills, including WebView.
+          # Allocate more guest RAM without changing the renderer or gameplay assertions.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: |
             set -eu
             mkdir -p artifacts/android-emulator
             free -m > artifacts/android-emulator/host-memory-before.txt
             cat /sys/fs/cgroup/memory.events > artifacts/android-emulator/cgroup-before.txt 2>/dev/null || true
+            adb shell cat /proc/meminfo > artifacts/android-emulator/guest-memory-before.txt
             adb logcat -v brief -b main -b system -b crash > artifacts/android-emulator/live-logcat.txt 2>&1 &
             log_pid=$!
             result=0
