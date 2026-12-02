@@ -1,0 +1,11 @@
+{
+  "application": "ImInYoCity",
+  "repository": "jussray/ImInYoCity",
+  "commitSHA": "b0ccb26b4e223cfc628158ec3b5941f5e198420e",
+  "criterion": "Ecosystem onboarding inventory: repository inventoried at an exact head with root structure and component presence read from the portfolio audit matrix; staged export set generated from the house skill sources.",
+  "observedAt": "2026-12-02T14:03:25Z",
+  "evidenceHash": "bc5ab163335beded8a584a068953bcc470a6adf89715578e80098a602b17b9fe",
+  "evidenceSource": "Portfolio audit lane matrix (matrix.json) \u2014 GitHub connector readbacks at the named head; exact payload preserved in matrix.json",
+  "status": "VERIFIED",
+  "authorizationGranted": false
+}
