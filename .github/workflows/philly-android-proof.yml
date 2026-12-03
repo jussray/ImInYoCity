@@ -7,6 +7,8 @@ on:
       - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
+      - scripts/verify-android-badging.mjs
+      - tests/verify_android_badging.mjs
       - src/**
       - sw.js
       - index.html
@@ -19,6 +21,8 @@ on:
       - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
+      - scripts/verify-android-badging.mjs
+      - tests/verify_android_badging.mjs
       - src/**
       - sw.js
       - index.html
@@ -40,6 +44,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run Android binary verification contract tests
+        run: node --test tests/verify_android_badging.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -74,8 +80,7 @@ jobs:
           apk='android/app/build/outputs/apk/debug/app-debug.apk'
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > android-debug-badging.txt
-          grep -F "package: name:'company.jussco.iminyocity'" android-debug-badging.txt
-          grep -F "targetSdkVersion:'36'" android-debug-badging.txt
+          node scripts/verify-android-badging.mjs android-debug-badging.txt
           sha256sum "$apk" | tee android-debug-sha256.txt
       - uses: actions/upload-artifact@v4
         if: success()
