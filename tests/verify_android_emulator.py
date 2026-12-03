@@ -284,7 +284,9 @@ def gameplay(client):
         initial = until(lambda: (s if (s := state()) and s["frames"] > 4 else None),
                         timeout=45, description="running JavaScript game loop")
     except AssertionError as exc:
-        diagnostics = client.evaluate("""(() => {
+        diagnostics = None
+        try:
+            diagnostics = client.evaluate("""(() => {
           const fatal = document.querySelector('#fatal');
           const probe = document.createElement('canvas');
           let webgl = null;
@@ -311,7 +313,10 @@ def gameplay(client):
             gameResources: performance.getEntriesByType('resource')
               .map(e => e.name).filter(n => n.includes('game.js')).slice(-5),
           };
-        })()""")
+            })()""")
+        except Exception as diagnostic_error:
+            report["checks"]["bootDiagnosticsError"] = (
+                f"{type(diagnostic_error).__name__}: {diagnostic_error}")
         report["checks"]["bootDiagnostics"] = diagnostics
         report["checks"]["devtoolsEvents"] = client.events
         try:
@@ -438,7 +443,14 @@ def main():
     client = connect_webview()
     try:
         gameplay(client)
-    finally:
+    except Exception:
+        try:
+            client.close()
+        except Exception as cleanup_error:
+            report["checks"]["webViewCleanupError"] = (
+                f"{type(cleanup_error).__name__}: {cleanup_error}")
+        raise
+    else:
         client.close()
     assert adb("shell", "pidof", PACKAGE, check=False), "Game process crashed"
     print("Android device proof:", json.dumps(report, indent=2), flush=True)
@@ -460,6 +472,7 @@ if __name__ == "__main__":
                 (ART / "logcat.txt").write_text(
                     adb("logcat", "-d", "-v", "brief", "-t", "450", timeout=20),
                     encoding="utf-8")
-            except Exception:
-                pass
+            except Exception as log_error:
+                report["checks"]["emulatorLogcatError"] = (
+                    f"{type(log_error).__name__}: {log_error}")
         (ART / "result.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
