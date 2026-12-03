@@ -62,6 +62,21 @@ class PhoneIdentityGate(unittest.TestCase):
         self.assertFalse(runner.is_game_webview_page(
             {**valid, "type": "service_worker"}))
 
+    def test_boot_failure_preserves_frame_timeout_when_diagnostics_socket_closes(self):
+        original = AssertionError("Timed out waiting for running JavaScript game loop")
+        client = types.SimpleNamespace(
+            evaluate=lambda _: (_ for _ in ()).throw(ConnectionError("socket closed")),
+            call=lambda _: None, events=[{"method": "Runtime.exceptionThrown"}])
+        runner.report["checks"] = {}
+        with patch.object(runner, "until", side_effect=original), \
+             patch.object(runner, "screenshot", side_effect=RuntimeError("device offline")):
+            with self.assertRaisesRegex(AssertionError, "Android game loop did not start") as error:
+                runner.gameplay(client)
+        self.assertIs(error.exception.__cause__, original)
+        self.assertIn("ConnectionError", runner.report["checks"]["bootDiagnosticsError"])
+        self.assertEqual(runner.report["checks"]["devtoolsEvents"], client.events)
+        self.assertEqual(runner.report["checks"]["failureScreenshotError"], "device offline")
+
     def test_emulator_must_fail(self):
         props = {"ro.kernel.qemu": "1", "ro.boot.qemu": "0",
                  "ro.hardware": "ranchu", "ro.build.fingerprint": "google/sdk_gphone64",
