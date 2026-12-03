@@ -150,7 +150,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
           script: python3 tests/verify_android_emulator.py
       - name: Preserve Android screenshots, logs, and checks
         uses: actions/upload-artifact@v4
