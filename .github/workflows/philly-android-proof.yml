@@ -4,6 +4,7 @@ on:
     branches: [main, verify/android-emulator-runtime, fix/3d-webgl-verification-20261126]
     paths:
       - package.json
+      - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
       - src/**
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - package.json
+      - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
       - src/**
@@ -32,6 +34,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -50,7 +55,7 @@ jobs:
       - name: Install Android 16 SDK and platform build tools
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Install pinned Capacitor 8 packages
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build existing game without changing gameplay
         run: npm run build
       - name: Generate and sync Android container
@@ -68,7 +73,9 @@ jobs:
         run: |
           apk='android/app/build/outputs/apk/debug/app-debug.apk'
           test -s "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "targetSdkVersion:'36'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > android-debug-badging.txt
+          grep -F "package: name:'company.jussco.iminyocity'" android-debug-badging.txt
+          grep -F "targetSdkVersion:'36'" android-debug-badging.txt
           sha256sum "$apk" | tee android-debug-sha256.txt
       - uses: actions/upload-artifact@v4
         if: success()
@@ -111,6 +118,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

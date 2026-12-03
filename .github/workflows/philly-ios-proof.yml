@@ -4,6 +4,18 @@ on:
     branches: [main]
     paths:
       - package.json
+      - package-lock.json
+      - capacitor.config.json
+      - scripts/build.mjs
+      - src/**
+      - sw.js
+      - index.html
+      - assets/**
+      - .github/workflows/philly-ios-proof.yml
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
       - src/**
@@ -20,13 +32,14 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install existing Capacitor packages
-        run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Install matching iOS adapter without changing package manifests
-        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @capacitor/ios@8.6.2
+      - name: Install locked Capacitor packages
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build existing game
         run: npm run build
       - name: Generate and sync iOS container
@@ -42,7 +55,11 @@ jobs:
           app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/App.app"
           test -d "$app"
           test -s "$app/App"
-          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist"
+          actual_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          test "$actual_id" = 'company.jussco.iminyocity'
+          for source in index.html src/game.js src/styles.css sw.js; do
+            cmp "www/$source" "$app/public/$source"
+          done
           ditto -c -k --sequesterRsrc --keepParent "$app" ios-simulator-unsigned.zip
           shasum -a 256 ios-simulator-unsigned.zip | tee ios-simulator-sha256.txt
           echo "Simulator-only unsigned proof. Not an iOS device build or App Store submission."
