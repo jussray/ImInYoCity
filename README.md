@@ -65,6 +65,15 @@ performance. A physical PASS is not Play Store approval or release signing.
 
 See [docs/GOOGLE_PLAY_RELEASE_GATE.md](docs/GOOGLE_PLAY_RELEASE_GATE.md) for the active Android, gameplay, world-expansion, privacy and Google Play gates. The tracker distinguishes automated emulator evidence from physical-phone and store-review evidence.
 
+## Native verification lanes
+
+The iOS simulator and Android CI workflows install the same locked Capacitor
+dependencies and check out the exact candidate SHA. iOS checks the simulator
+bundle identifier and compares packaged web files with the current build.
+Android checks the debug APK identifier and target API and separately compares
+the unsigned release bundle’s web files. These are test artifacts, not signed
+store builds; physical-device verification and store review remain separate.
+
 ## Android / Google Play gate
 
 `capacitor.config.json` and `package.json` are a packaging starting point, **not** evidence of an Android release. To submit to Google Play: verify app identifier ownership; install dependencies in an authorized build environment; run `npm run build`, `npx cap add android`, `npx cap sync`; test touch input, audio, WebGL, accessibility, power usage, and graphics on physical Android devices; generate app icons/splash and legal/ratings/privacy disclosures; produce and sign an AAB; perform Play Console policy and target-SDK review. Do not ship until reviewed and approved.

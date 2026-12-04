@@ -4,8 +4,11 @@ on:
     branches: [main, verify/android-emulator-runtime, fix/3d-webgl-verification-20261126]
     paths:
       - package.json
+      - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
+      - scripts/verify-android-badging.mjs
+      - tests/verify_android_badging.mjs
       - src/**
       - sw.js
       - index.html
@@ -15,8 +18,11 @@ on:
   pull_request:
     paths:
       - package.json
+      - package-lock.json
       - capacitor.config.json
       - scripts/build.mjs
+      - scripts/verify-android-badging.mjs
+      - tests/verify_android_badging.mjs
       - src/**
       - sw.js
       - index.html
@@ -32,9 +38,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run Android binary verification contract tests
+        run: node --test tests/verify_android_badging.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,7 +61,7 @@ jobs:
       - name: Install Android 16 SDK and platform build tools
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Install pinned Capacitor 8 packages
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build existing game without changing gameplay
         run: npm run build
       - name: Generate and sync Android container
@@ -68,7 +79,8 @@ jobs:
         run: |
           apk='android/app/build/outputs/apk/debug/app-debug.apk'
           test -s "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "targetSdkVersion:'36'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > android-debug-badging.txt
+          node scripts/verify-android-badging.mjs android-debug-badging.txt
           sha256sum "$apk" | tee android-debug-sha256.txt
       - uses: actions/upload-artifact@v4
         if: success()
@@ -111,6 +123,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -135,7 +150,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
           script: python3 tests/verify_android_emulator.py
       - name: Preserve Android screenshots, logs, and checks
         uses: actions/upload-artifact@v4
