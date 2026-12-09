@@ -1,7 +1,7 @@
 name: Philly Game Browser Proof
 on:
   push:
-    branches: [main, fix/flight-frame-proof-20261128, feat/active-villain-combat-v1, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1]
+    branches: [main, fix/flight-frame-proof-20261128, feat/active-villain-combat-v1, fix/3d-webgl-verification-20261126, feat/playable-vehicle-mesh-v1, fix/worldkit-overlay-ci-coverage]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -36,6 +36,8 @@ jobs:
           node tests/verify_dialogue_lifetime.mjs
       - name: Check bounded game simulation after slow frames
         run: node tests/verify_timestep.mjs
+      - name: Verify WorldKit overlay state regression tests
+        run: node --test tests/worldkit-overlay.test.mjs
       - name: Real desktop and mobile-view browser interactions
         run: python tests/verify_game.py
       - name: Served service worker freshness and offline boot
