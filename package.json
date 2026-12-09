@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "preview": "python3 -m http.server 8080",
-    "test": "python3 tests/verify_game.py"
+    "test": "node --test tests/worldkit-overlay.test.mjs && python3 tests/verify_game.py"
   },
   "devDependencies": {
     "@capacitor/android": "8.6.2",
