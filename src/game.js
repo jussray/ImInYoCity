@@ -378,7 +378,7 @@ const fallbackBuildings=[];const streetPoints=[];
 function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
 function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,powerPreference:'high-performance'}) || canvas.getContext('experimental-webgl');if(!gl)throw Error('WebGL unavailable');
  const vs=`attribute vec3 aPos;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGlow;uniform mat4 uVP;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vMaterial;varying float vEmission;void main(){gl_Position=uVP*vec4(aPos,1.0);vWorld=aPos;vNormal=aNormal;vMaterial=aColor;vEmission=aGlow;}`;
- const fs=`precision mediump float;uniform vec3 uCamera;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vMaterial;varying float vEmission;
+ const fs=`precision mediump float;uniform vec3 uCamera;uniform float uCinema;varying vec3 vWorld;varying vec3 vNormal;varying vec3 vMaterial;varying float vEmission;
  // Original night-city shading: directional key, cool sky fill, bounded grazing highlights, height-aware haze.
  void main(){
  vec3 N=normalize(vNormal+vec3(0.00001,0.0,0.0));
@@ -395,10 +395,19 @@ function init3D(){gl=canvas.getContext('webgl',{alpha:true,antialias:true,premul
  float d=distance(vWorld,uCamera),haze=exp(-max(vWorld.y,0.0)*.045);
  float fog=clamp((d-14.0)/130.0,0.0,.90)*(.72+.28*haze);
  vec3 atmosphere=mix(vec3(.17,.11,.34),vec3(.19,.17,.31),1.0-haze);
- gl_FragColor=vec4(mix(base,atmosphere,fog),1.0);
+ // Cinema is a rendering-quality profile, never a camera or control mode.
+ vec3 detail=abs(N.y)>.7?vec3(.025,.030,.038):vec3(.018,.021,.028);
+ float grain=sin(vWorld.x*7.2+vWorld.z*5.8)*sin(vWorld.y*9.4+vWorld.z*3.7);
+ float detailFade=1.0-smoothstep(18.0,65.0,d);
+ vec3 cinematic=base+vec3(.21,.25,.32)*highlight*(.25+.75*ground)+vec3(.045,.065,.090)*grazing*sky+detail*grain*detailFade;
+ cinematic=max(cinematic,vec3(0.0));
+ vec3 normalColor=mix(base,atmosphere,fog);
+ vec3 cinemaColor=mix(cinematic,mix(atmosphere,vec3(.15,.18,.34),.25),fog*.88);
+ cinemaColor=pow(clamp(cinemaColor,0.0,1.0),vec3(.91,.93,.96));
+ gl_FragColor=vec4(mix(normalColor,cinemaColor,uCinema),1.0);
  }`;
  const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,vs));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
- shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera')};
+ shader={p,pos:gl.getAttribLocation(p,'aPos'),normal:gl.getAttribLocation(p,'aNormal'),color:gl.getAttribLocation(p,'aColor'),glow:gl.getAttribLocation(p,'aGlow'),vp:gl.getUniformLocation(p,'uVP'),camera:gl.getUniformLocation(p,'uCamera'),cinema:gl.getUniformLocation(p,'uCinema')};
  staticArray=makeCity();staticBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);gl.bufferData(gl.ARRAY_BUFFER,staticArray,gl.STATIC_DRAW);dynamicBuffer=gl.createBuffer();
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);state.webgl=true;
 }
@@ -550,7 +559,8 @@ function paintFallbackAvatar(ctx,p,r){
   ctx.fillStyle='#bd896d';ctx.beginPath();ctx.arc(turn*r*.07,-r*1.6,r*.26,0,2*PI);ctx.fill();
   ctx.restore();
 }
-function fallbackRenderer(){const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.floor(innerWidth*dpr)),h=Math.max(1,Math.floor(innerHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+function renderScale(cinema,width,height,dpr,limit=3200000){const area=Math.max(1,width*height);return Math.min(Math.max(1,dpr||1),cinema?2:1.7,Math.sqrt(limit/area));}
+function fallbackRenderer(){const dpr=renderScale(state.cinema,innerWidth,innerHeight,devicePixelRatio||1,1800000),w=Math.max(1,Math.floor(innerWidth*dpr)),h=Math.max(1,Math.floor(innerHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   const ctx=ctx2d;ctx.setTransform(dpr,0,0,dpr,0,0);const width=innerWidth,height=innerHeight;
   const sky=ctx.createLinearGradient(0,0,0,height);sky.addColorStop(0,'#080d2e');sky.addColorStop(.35,'#252b67');sky.addColorStop(.68,'#b5797e');sky.addColorStop(1,'#1d3150');ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
   const haze=ctx.createLinearGradient(0,height*.45,0,height);haze.addColorStop(0,'#46587eaa');haze.addColorStop(1,'#132944');ctx.fillStyle=haze;ctx.fillRect(0,height*.58,width,height*.42);
@@ -568,17 +578,17 @@ function fallbackRenderer(){const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.m
 }
 function renderer(){if(!state.webgl){if(ctx2d)fallbackRenderer();return;}
 
- const width=Math.max(1,Math.floor(innerWidth*Math.min(devicePixelRatio||1,1.7))),height=Math.max(1,Math.floor(innerHeight*Math.min(devicePixelRatio||1,1.7)));
+ const scale=renderScale(state.cinema,innerWidth,innerHeight,devicePixelRatio||1);const width=Math.max(1,Math.floor(innerWidth*scale)),height=Math.max(1,Math.floor(innerHeight*scale));
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;gl.viewport(0,0,width,height);}
- const dist=state.cinema?CAMERA_RIG.cinemaDist:player.sky?CAMERA_RIG.skyDist:CAMERA_RIG.walkDist;const rise=state.cinema?CAMERA_RIG.cinemaRise:player.sky?CAMERA_RIG.skyRise:CAMERA_RIG.walkRise;
- const aim=[player.x,player.y+(state.cinema?CAMERA_RIG.cinemaAim:player.sky?CAMERA_RIG.skyAim:CAMERA_RIG.walkAim),player.z];
- let desired;if(state.cinema){const y0=cameraYaw,p0=cameraPitch;cameraYaw=y0+Math.sin(state.time*.18)*.55;cameraPitch=CAMERA_RIG.cinemaPitch;desired=cameraGoal(aim,dist,rise);cameraYaw=y0;cameraPitch=p0;}else desired=cameraGoal(aim,dist,rise);
+ const dist=player.sky?CAMERA_RIG.skyDist:CAMERA_RIG.walkDist;const rise=player.sky?CAMERA_RIG.skyRise:CAMERA_RIG.walkRise;
+ const aim=[player.x,player.y+(player.sky?CAMERA_RIG.skyAim:CAMERA_RIG.walkAim),player.z];
+ const desired=cameraGoal(aim,dist,rise);
  const follow=1-Math.exp(-renderDt*10);
  const smoothed=camPos===null?desired.slice():camPos.map((n,i)=>lerp(n,desired[i],follow));
  camPos=visibleCamera(aim,smoothed);
  viewProj=multiply(perspective(deg(67),width/height,.1,260),lookAt(camPos,aim));
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.useProgram(shader.p);gl.uniformMatrix4fv(shader.vp,false,viewProj);gl.uniform3fv(shader.camera,camPos);
+ gl.useProgram(shader.p);gl.uniformMatrix4fv(shader.vp,false,viewProj);gl.uniform3fv(shader.camera,camPos);gl.uniform1f(shader.cinema,state.cinema?1:0);
  bind(staticBuffer);gl.drawArrays(gl.TRIANGLES,0,staticArray.length/10);
  const dynamic=dynamicGeometry();gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,dynamic,gl.DYNAMIC_DRAW);bind(dynamicBuffer);gl.drawArrays(gl.TRIANGLES,0,dynamic.length/10);
 }
@@ -603,8 +613,8 @@ function interact(){if(!state.started||state.paused)return;if(state.stage===0&&M
 function fly(){if(!state.started||state.paused)return;if(!player.sky&&player.energy<10){toast('Recharge your flight energy.');return;}player.sky=!player.sky;if(player.sky)player.y=Math.max(player.y,2.5);else player.vy=0;toast(player.sky?'SKY MODE ONLINE • SPACE TO ASCEND':'STREET MODE ENGAGED');sound(player.sky?620:340,.22,'sawtooth',.055);$('skyButton').textContent=player.sky?'LAND':'FLY';}
 function jump(){if(!state.started||state.paused)return;if(player.sky){player.y=clamp(player.y+1.7,2,35);sound(480,.08);}else if(player.y<groundAt(player.x,player.z,player.y)+.05){player.vy=8.2;sound(320,.14,'triangle',.05);}}
 function pulse(){if(!state.started||state.paused)return;if(state.time-pulseAt<.72)return;pulseAt=state.time;state.pulses++;sound(200,.30,'sawtooth',.07);if(state.stage===3){let hit=false;for(const d of drones){if(!d.disabled&&Math.hypot(player.x-d.x,player.z-d.z,player.y+1-d.y)<21){d.disabled=true;state.droneCount++;hit=true;break;}}if(hit){toast(`SIGNAL DRONE DISABLED • ${state.droneCount}/3`);if(state.droneCount===3)stageUp();}else toast('Move closer to a glowing drone.');}else toast('ENERGY PULSE');}
-// Cinema View: film-still framing from the storyboard; HUD off, letterbox on, low hero camera.
-function setCinema(on){if(on&&!state.started)return;state.cinema=on;document.body.classList.toggle('cinema',on);$('letterboxTop').classList.toggle('hidden',!on);$('letterboxBottom').classList.toggle('hidden',!on);if(!on)measureHud();}
+// Cinema View: enhanced rendering; preserve the playable camera and HUD.
+function setCinema(on){if(on&&!state.started)return;state.cinema=on===true;document.body.classList.toggle('cinema',state.cinema);$('letterboxTop').classList.add('hidden');$('letterboxBottom').classList.add('hidden');const btn=$('cinemaBtn');btn.setAttribute('aria-pressed',String(state.cinema));btn.textContent=state.cinema?'CINEMA ON':'CINEMA';measureHud();}
 function reset(){closeDialogue();Object.assign(droneEncounter,newArcadeEncounter());setCinema(false);player.x=-4;player.y=0;player.z=8.2;player.vy=0;player.heading=0;player.sky=false;player.energy=100;player.rep=0;player.walk=0;player.gait=0;state.stage=0;state.droneCount=0;state.pulses=0;cameraYaw=0;cameraPitch=.28;lookPointer=null;lookOverrideUntil=0;camPos=null;cameraOrbitOffset=0;controls.x=controls.y=0;controls.sprint=false;controls.basisYaw=null;pulseAt=-100;drones.forEach(d=>d.disabled=false);$('skyButton').textContent='FLY';updateRep();$('actLabel').textContent=missions[0].act;$('missionTitle').textContent=missions[0].title;$('missionHelp').textContent=missions[0].help;updateJournal();if(state.started)measureHud();}
 function updateJournal(){$('missionList').innerHTML=missions.slice(0,4).map((m,i)=>`<div class="mission-row ${i<state.stage?'done':''}"><b>${i<state.stage?'✓':i===state.stage?'◆':'○'} 0${i+1}</b><div><strong>${m.title}</strong><small>${m.help}</small></div></div>`).join('');}
 function syncOverlayPause(){state.paused=!$('journal').classList.contains('hidden')||!$('pause').classList.contains('hidden');if(state.paused){resetPointerInputs();keys.clear();}}
@@ -670,7 +680,7 @@ function setupInput(){const joy=$('moveJoystick'),knob=$('joy-knob');let joyId=n
   lookOverrideUntil=state.time+1.5; // retain the selected orbit after interruption
  };
  $('dialogueContinue').addEventListener('click',closeDialogue);
-$('cinemaBtn').addEventListener('click',()=>setCinema(true));$('cinemaExit').addEventListener('click',()=>setCinema(false));
+$('cinemaBtn').addEventListener('click',()=>setCinema(!state.cinema));$('cinemaExit').addEventListener('click',()=>setCinema(false));
  window.addEventListener('keydown',e=>{if(e.key==='Enter'&&!$('dialogue').classList.contains('hidden')){closeDialogue();return;}const k=e.key.toLowerCase();if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys.add(k);if(!state.started){if(k==='enter')start(false);return;}if(e.repeat)return;if(k==='f')fly();if(k==='e')interact();if(k==='j')pulse();if(k===' '&&!player.sky)jump();if(k==='m')$('journal').classList.contains('hidden')?openJournal():closeJournal();if(k==='p')pause();if(k==='c')setCinema(!state.cinema);if(k==='escape'&&state.cinema)setCinema(false);});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();resetPointerInputs();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();resetPointerInputs();}});
  for(const [id,fn] of [['playSound',()=>start(true)],['playMuted',()=>start(false)],['skyButton',fly],['jumpButton',jump],['pulseButton',pulse],['talkButton',interact],['journalBtn',openJournal],['journalClose',closeJournal],['pauseBtn',pause],['resumeButton',pause],['restart',()=>{reset();closeJournal();toast('STORY RESTARTED');}],['audioBtn',()=>initAudio(!state.audio)]]){$(id).addEventListener('click',e=>{e.preventDefault();fn();});}
