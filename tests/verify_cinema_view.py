@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Cinema View proof: a film-still mode modeled on the storyboard panels.
-
-Desktop toggles with C; phones use the CINEMA button. In Cinema View the HUD and objective
-marker are hidden, letterbox bars show, the camera drops to a low hero angle, the city keeps
-running, and an Exit control stays visible and clear of the bars. Leaving restores the HUD and
-the normal chase camera. Emulated Chromium viewports only.
-"""
+"""Cinema View changes real WebGL shading and preserves gameplay controls."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import json
@@ -43,7 +37,7 @@ with sync_playwright() as p:
         launch_options['executable_path'] = chromium
     browser = p.chromium.launch(**launch_options)
     for name, vp, touch in VIEWS:
-        ctx = browser.new_context(viewport=vp, is_mobile=touch, has_touch=touch)
+        ctx = browser.new_context(viewport=vp, is_mobile=touch, has_touch=touch, device_scale_factor=1)
         page = ctx.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -55,34 +49,53 @@ with sync_playwright() as p:
         page.wait_for_timeout(600)
         normal = page.evaluate(D)
         assert normal['cinema'] is False and visible(page, '#cinemaBtn'), f'{name}: no Cinema View entry point'
-        # Enter
+        assert normal['webgl'], f'{name}: real WebGL required for shader proof'
+        # Compare actual GPU framebuffer at the same pose and resolution.
+        samples = page.evaluate("""() => {
+          const capture = () => {
+            renderer();
+            const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+            gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            let sum = 0, colored = 0;
+            for (let i = 0; i < pixels.length; i += 64) {
+              sum = (sum + (pixels[i] * 3 + pixels[i+1] * 5 + pixels[i+2] * 7) * (i % 997 + 1)) % 2147483647;
+              if (pixels[i+3] && (pixels[i] || pixels[i+1] || pixels[i+2])) colored++;
+            }
+            return {sum, colored, width:canvas.width, height:canvas.height};
+          };
+          const dt = renderDt;
+          try {
+            renderDt = 0;
+            const before = capture();
+            setCinema(true);
+            const after = capture();
+            setCinema(false);
+            return {before, after};
+          } finally { renderDt = dt; }
+        }""")
+        assert samples['before']['colored'] and samples['after']['colored'], (name, samples)
+        assert samples['before']['width'] == samples['after']['width'] and samples['before']['height'] == samples['after']['height'], (name, samples)
+        assert samples['before']['sum'] != samples['after']['sum'], f'{name}: no framebuffer shading change'
         if touch:
             page.locator('#cinemaBtn').click()
         else:
             page.keyboard.press('c')
         page.wait_for_function(D + '.cinema === true', timeout=3000)
-        page.wait_for_timeout(1200)  # camera eases into the cinema angle
+        page.wait_for_timeout(600)
         cine = page.evaluate(D)
-        r = {'normalEyeY': round(normal['camPos'][1], 2), 'cinemaEyeY': round(cine['camPos'][1], 2)}
-        hidden_ok = [s for s in ['.hud-tools', '#chapter', '#marker', '#controls', '#mini-wrap'] if visible(page, s)]
-        assert not hidden_ok, f'{name}: HUD still visible in Cinema View: {hidden_ok}'
-        bars = [page.locator(s).bounding_box() for s in ['#letterboxTop', '#letterboxBottom']]
-        assert all(b and b['height'] >= vp['height'] * .06 for b in bars), f'{name}: letterbox bars missing {bars}'
-        assert visible(page, '#cinemaExit'), f'{name}: no visible Exit control'
-        ex = page.locator('#cinemaExit').bounding_box()
-        assert ex['x'] >= 0 and ex['y'] >= 0 and ex['x'] + ex['width'] <= vp['width'] and ex['y'] + ex['height'] <= vp['height'], (name, ex)
-        assert r['cinemaEyeY'] < r['normalEyeY'] - .5, f'{name}: camera did not drop to a low hero angle {r}'
-        f0 = page.evaluate(D + '.frames'); page.wait_for_timeout(300)
-        assert page.evaluate(D + '.frames') > f0, f'{name}: game froze in Cinema View'
+        for selector in ['.hud-tools', '#chapter', '#controls', '#mini-wrap']:
+            assert visible(page, selector), f'{name}: controls hidden: {selector}'
+        assert not visible(page, '#letterboxTop') and not visible(page, '#letterboxBottom')
+        assert page.locator('#cinemaBtn').get_attribute('aria-pressed') == 'true'
+        assert abs(cine['camPos'][1] - normal['camPos'][1]) < .6, f'{name}: camera changed unexpectedly'
+        f0 = page.evaluate(D + '.frames')
+        page.wait_for_timeout(300)
+        assert page.evaluate(D + '.frames') > f0, f'{name}: game froze'
         page.screenshot(path=str(ART / f'cinema-{name}.png'))
-        # Exit
-        page.locator('#cinemaExit').click()
+        page.locator('#cinemaBtn').click()
         page.wait_for_function(D + '.cinema === false', timeout=3000)
-        page.wait_for_timeout(1200)
-        back = page.evaluate(D)
-        assert visible(page, '.hud-tools') and visible(page, '#chapter'), f'{name}: HUD not restored'
-        assert not visible(page, '#letterboxTop'), f'{name}: letterbox stuck after exit'
-        assert abs(back['camPos'][1] - normal['camPos'][1]) < .6, f'{name}: chase camera not restored {back["camPos"]} vs {normal["camPos"]}'
+        assert page.locator('#cinemaBtn').get_attribute('aria-pressed') == 'false'
+        r = {'framebuffer': samples, 'hudPreserved': True}
         if not touch:
             page.keyboard.press('c'); page.wait_for_function(D + '.cinema === true')
             page.keyboard.press('Escape'); page.wait_for_function(D + '.cinema === false')
