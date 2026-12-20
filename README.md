@@ -2,7 +2,7 @@
 
 ## Current build evidence — 2026-12-20
 
-**Current main:** `ede4e71a7490425943272b4256b1a9b9df36d026`. The exact-main Game Build Awareness workflow passed.
+**Application-code commit audited:** `ede4e71a7490425943272b4256b1a9b9df36d026`. This README status addition is documentation-only. The exact-main Game Build Awareness workflow passed.
 
 The README's playable vertical slice is a source/local-browser capability description. Its Playwright checks are local viewport emulation, not a live production runtime, physical-phone acceptance, signed Android release, or Google Play approval. The Android packaging scaffold is not a store-ready build. Keep the current slice, physical-device proof and store release as separate states.
 
