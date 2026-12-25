@@ -9,7 +9,8 @@ permissions:
 jobs:
   browser-proof:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Retain the complete WebGL suite when hosted rendering is slower than baseline.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,6 +25,8 @@ jobs:
           python -m playwright install chromium
       - name: Validate standalone web bundle
         run: node scripts/build.mjs
+      - name: Verify bounded browser proof workflow budget
+        run: node --test tests/verify_browser_workflow_budget.mjs
       - name: Verify playable vehicle, vegetation, character, architecture and street meshes
         run: |
           node tests/verify_playable_vehicle.mjs
