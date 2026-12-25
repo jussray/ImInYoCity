@@ -13,6 +13,7 @@ Local Chromium != physical Android WebView, Capacitor packaging, or production C
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 import json
 import os
@@ -169,14 +170,43 @@ try:
         # Server gone: the cached shell must still boot the updated game.
         server.shutdown()
         server.server_close()
-        page.reload(wait_until='load')
+        # Stopping a test server alone does not prove Chromium disabled its
+        # network transport. Explicitly put the entire context offline too.
+        context.set_offline(True)
+        assert page.evaluate('navigator.onLine === false'), 'Browser context is not actually offline'
+        offline_response = page.reload(wait_until='load')
+        assert offline_response and offline_response.from_service_worker, 'Offline shell did not come from the service worker'
         page.wait_for_function(BOOTED, timeout=10000)
         offline_probe = page.evaluate('window.__swBuildProbe || null')
         assert offline_probe == 'fresh', 'Offline reload did not boot the last fetched build'
-        assert page.evaluate("""async () => (await Promise.all([
+        unknown_paths = [
           '/api/private-fixture','/api/legacy-private-fixture','/src/game.js?fixture=private',
           '/cache-fixture.html','/other-app-fixture'
-        ].map(path=>fetch(path,{cache:'no-store'}).then(()=>false,()=>true)))).every(Boolean)""")
+        ]
+        unknown_responses = []
+        def observe_unknown(response):
+            parsed = urlsplit(response.url)
+            path = parsed.path + ('?' + parsed.query if parsed.query else '')
+            if path in unknown_paths:
+                unknown_responses.append({'path': path, 'status': response.status,
+                                          'fromServiceWorker': response.from_service_worker})
+        page.on('response', observe_unknown)
+        try:
+            unknown_results = page.evaluate("""async paths => Promise.all(paths.map(async path=>{
+              try {const response=await fetch(path,{cache:'no-store'});return {path,rejected:false,status:response.status};}
+              catch(error){return {path,rejected:true,error:error.name};}
+            }))""", unknown_paths)
+        finally:
+            page.remove_listener('response', observe_unknown)
+        assert not any(response['fromServiceWorker'] for response in unknown_responses), (
+            f'Unknown request was served by the service worker: {unknown_responses}'
+        )
+        assert all(result['rejected'] for result in unknown_results), (
+            f'Unknown request unexpectedly returned while offline: {unknown_results}; '
+            f'network/HTTP-cache vs worker responses: {unknown_responses}'
+        )
+        assert page.evaluate("""async()=> (await (await caches.open('im-in-yo-city-static-v3')).keys())
+            .map(r=>new URL(r.url).pathname+new URL(r.url).search).sort()""") == expected_paths
         page.locator('#playMuted').click()
         page.wait_for_function('window.__imInYoCityDebug().started', timeout=5000)
         page.keyboard.press('e')
@@ -198,4 +228,5 @@ print(json.dumps({'status': 'PASS', 'source': 'served http://localhost, module s
                   'offlineGameplay': True, 'publicStaticOnly': True, 'unrelatedCachePreserved': True,
                   'privateResponseNotCached': True, 'legacyCacheNeverServed': True,
                   'redirectNeverMasked': True, 'removedStaticNeverServed': True, 'rangePassThrough': True,
+                  'browserTransportOffline': True, 'unknownRequestsRejected': unknown_results,
                   'limits': 'Chromium only; Android WebView/Capacitor and production cache headers NOT verified'}, indent=2))

@@ -36,7 +36,11 @@ function fixture(){
     assert.ok(pending);
     return {answer:pending,network:requests.at(-1)};
   }
-  return {content,fetchStatic,blockPut(){return(blockNextPut={begun:deferred(),release:deferred()});},
+  return {content,fetchStatic,bypasses(request){
+    let handled=false;
+    events.get('fetch')({request:{url,method:'GET',headers:new Headers(),cache:'default',redirect:'follow',...request},respondWith(){handled=true;}});
+    return !handled;
+  },blockPut(){return(blockNextPut={begun:deferred(),release:deferred()});},
     blockMatch(){return(blockNextMatch={begun:deferred(),release:deferred()});}};
 }
 // A restrictive answer invalidates all previously started public requests.
@@ -81,4 +85,19 @@ function fixture(){
   blocked.release.resolve();
   assert.equal((await offline.answer).type,'error','pre-revocation offline read must not leak old cache');
 }
-console.log(JSON.stringify({status:'PASS',cases:4,source:'actual sw.js with deterministic synthetic fetch/cache timings'}));
+// Unknown, credentialed, partial and explicit network-only requests must
+// never be intercepted, even if a prior browser HTTP cache happens to exist.
+{
+  const f=fixture();
+  for(const request of [
+    {url:'https://fixture.example/api/private-fixture'},
+    {url:'https://fixture.example/api/legacy-private-fixture'},
+    {url:'https://fixture.example/src/game.js?fixture=private'},
+    {url:'https://fixture.example/cache-fixture.html'},
+    {url:'https://fixture.example/other-app-fixture'},
+    {headers:new Headers({authorization:'synthetic'})},
+    {headers:new Headers({range:'bytes=0-2'})},
+    {cache:'no-store'},{headers:new Headers({'cache-control':'no-store'})},
+  ]) assert.equal(f.bypasses(request),true,JSON.stringify(request));
+}
+console.log(JSON.stringify({status:'PASS',cases:5,source:'actual sw.js with deterministic synthetic fetch/cache timings and explicit bypass checks'}));
